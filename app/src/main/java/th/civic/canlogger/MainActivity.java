@@ -58,6 +58,10 @@ public class MainActivity extends Activity {
         });
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         mode.setAdapter(adapter);
+        android.content.SharedPreferences prefs = getSharedPreferences("cfg", MODE_PRIVATE);
+        mode.setSelection(prefs.getInt("mode", LoggerService.MODE_LOGCAT));
+        port.setText(prefs.getString("port", "/dev/ttyS2"));
+        baud.setText(String.valueOf(prefs.getInt("baud", 0)));
 
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
@@ -142,6 +146,8 @@ public class MainActivity extends Activity {
         }
         int b = 0;
         try { b = Integer.parseInt(baud.getText().toString().trim()); } catch (NumberFormatException ignored) { }
+        getSharedPreferences("cfg", MODE_PRIVATE).edit()
+                .putInt("mode", m).putString("port", p).putInt("baud", b).apply();
         Intent i = new Intent(this, LoggerService.class)
                 .putExtra(LoggerService.EXTRA_MODE, m)
                 .putExtra(LoggerService.EXTRA_PORT, p)

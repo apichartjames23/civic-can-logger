@@ -90,6 +90,17 @@ public class LoggerService extends Service {
     @Override
     public IBinder onBind(Intent intent) { return null; }
 
+    /** Starts logging with the settings last used on the Logger screen (default: logcat). */
+    public static void startWithSavedSettings(android.content.Context c) {
+        if (LoggerState.running) return;
+        android.content.SharedPreferences p = c.getSharedPreferences("cfg", MODE_PRIVATE);
+        Intent i = new Intent(c, LoggerService.class)
+                .putExtra(EXTRA_MODE, p.getInt("mode", MODE_LOGCAT))
+                .putExtra(EXTRA_PORT, p.getString("port", "/dev/ttyS2"))
+                .putExtra(EXTRA_BAUD, p.getInt("baud", 0));
+        c.startForegroundService(i);
+    }
+
     /** Writes a marker row; called from the screen's "ปักหมุด" button. */
     public static boolean mark(String note) {
         LoggerService s = instance;
@@ -206,7 +217,12 @@ public class LoggerService extends Service {
     private void recordFrame(String source, String dir, int type, byte[] data, boolean ok) {
         long now = System.currentTimeMillis();
         String hex = RaiseParser.hex(data);
-        if (ok) LoggerState.frames.incrementAndGet(); else LoggerState.bad.incrementAndGet();
+        if (ok) {
+            LoggerState.frames.incrementAndGet();
+            CarState.onFrame(dir, type, data);
+        } else {
+            LoggerState.bad.incrementAndGet();
+        }
         LoggerState.onFrame(dir, type, hex, now);
         writeRow(source, dir, type, hex, ok ? "1" : "0", "");
         LoggerState.addRecent(time() + "  " + dir + "  2E " + String.format("%02X %02X", type, data.length)
@@ -265,7 +281,7 @@ public class LoggerService extends Service {
     private Notification buildNotification() {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, "CAN Logger", NotificationManager.IMPORTANCE_LOW));
-        PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
+        PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, DashboardActivity.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
