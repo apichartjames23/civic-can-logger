@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'th.civic.canlogger'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'th.civic.canlogger'
+        minSdk 26
+        targetSdk 33
+        versionCode 1
+        versionName '0.1'
+    }
+
+    signingConfigs {
+        // Fixed debug key so each new build installs over the previous one.
+        fixedDebug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.fixedDebug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.12.0'
+}
