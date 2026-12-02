@@ -52,10 +52,10 @@ public class CarState {
         obdT[pid] = now;
     }
 
-    /** Latest value of a PID, or NaN when not received in the last 10 s. */
+    /** Latest value of a PID, or NaN when not received in the last 30 s (slow PIDs come round every ~10 s). */
     public static double obd(int pid) {
         if (pid < 0 || pid >= obd.length) return Double.NaN;
-        return System.currentTimeMillis() - obdT[pid] < 10000 ? obd[pid] : Double.NaN;
+        return System.currentTimeMillis() - obdT[pid] < 30000 ? obd[pid] : Double.NaN;
     }
 
     // ---- launch timing (standing start) ----

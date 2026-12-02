@@ -25,7 +25,8 @@ public class ObdClient {
             Pattern.compile("(?i).*(obd|elm|v-?link|vgate|konnwei|scan|icar|veepeak).*");
 
     // Polled every loop (for launches) and in rotation (slow-changing values)
-    private static final int[] FAST = {0x11, 0x04, 0x0C};
+    // rpm comes from the CAN box already, so it is not polled here
+    private static final int[] FAST = {0x11, 0x04};
     private static final int[] SLOW = {0x05, 0x0F, 0x06, 0x07, 0x0B, 0x10, 0x0E, 0x42};
 
     public static volatile String status = "OBD: ยังไม่เริ่ม";
