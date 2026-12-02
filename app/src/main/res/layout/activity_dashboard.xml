@@ -1,279 +1,121 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Full-width car data. YouTube was removed for now (see git history, v0.7, to bring it back). -->
+<!-- v2 design: top bar, one of four pages, tab bar. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0B0D10"
-    android:orientation="horizontal"
-    android:padding="10dp">
+    android:background="#0A0C0F"
+    android:orientation="vertical"
+    android:paddingLeft="14dp"
+    android:paddingTop="10dp"
+    android:paddingRight="14dp"
+    android:paddingBottom="10dp">
 
-    <!-- Left column: driving -->
     <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:id="@+id/topBar"
+        android:layout_width="match_parent"
+        android:layout_height="38dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="32dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/clock"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="#E6E9EE"
-                android:textSize="20sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/status"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="end"
-                android:textColor="#9AA4B2"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
+        <TextView
+            android:id="@+id/clock"
+            style="@style/Num"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:orientation="horizontal">
+            android:textSize="24sp"
+            android:textStyle="bold" />
 
-            <!-- Speed + rpm -->
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="@drawable/card"
-                android:orientation="vertical"
-                android:padding="10dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/turnL"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="◀"
-                        android:textColor="#232A32"
-                        android:textSize="26sp" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:gravity="center"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:id="@+id/speed"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="—"
-                            android:textColor="#E6E9EE"
-                            android:textSize="60sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="km/h"
-                            android:textColor="#9AA4B2"
-                            android:textSize="13sp" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:id="@+id/turnR"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="▶"
-                        android:textColor="#232A32"
-                        android:textSize="26sp" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/rpm"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="— rpm"
-                    android:textColor="#FF8A3D"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
-
-                <ProgressBar
-                    android:id="@+id/rpmBar"
-                    style="@android:style/Widget.ProgressBar.Horizontal"
-                    android:layout_width="match_parent"
-                    android:layout_height="10dp"
-                    android:layout_marginTop="4dp"
-                    android:max="7000"
-                    android:progressTint="#FF8A3D" />
-            </LinearLayout>
-
-            <!-- Launch timing -->
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:background="@drawable/card"
-                android:orientation="vertical"
-                android:padding="10dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="จับเวลาออกตัว (จากหยุดนิ่ง)"
-                    android:textColor="#E6E9EE"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/launch"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:fontFamily="monospace"
-                    android:text="รอออกตัวครั้งแรก"
-                    android:textColor="#C9D1DB"
-                    android:textSize="13sp" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- Chart -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginTop="8dp"
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
             android:layout_weight="1"
-            android:background="@drawable/card"
-            android:orientation="vertical"
-            android:padding="8dp">
+            android:text="Civic FB 1.8 · 2013"
+            android:textColor="#8B95A3"
+            android:textSize="14sp" />
 
-            <th.civic.canlogger.ChartView
-                android:id="@+id/chart"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent" />
-        </LinearLayout>
+        <TextView
+            android:id="@+id/chipCan"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/pill"
+            android:paddingLeft="12dp"
+            android:paddingTop="5dp"
+            android:paddingRight="12dp"
+            android:paddingBottom="5dp"
+            android:text="● CAN"
+            android:textColor="#8B95A3"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/chipObd"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/pill"
+            android:paddingLeft="12dp"
+            android:paddingTop="5dp"
+            android:paddingRight="12dp"
+            android:paddingBottom="5dp"
+            android:text="● OBD"
+            android:textColor="#8B95A3"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/chipRec"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/pill"
+            android:paddingLeft="12dp"
+            android:paddingTop="5dp"
+            android:paddingRight="12dp"
+            android:paddingBottom="5dp"
+            android:text="● REC"
+            android:textColor="#F87171"
+            android:textSize="13sp" />
     </LinearLayout>
 
-    <!-- Right column: fuel, engine, raw frames -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="10dp"
+        android:layout_weight="1">
+
+        <include
+            android:id="@+id/pageOverview"
+            layout="@layout/page_overview" />
+
+        <include
+            android:id="@+id/pageDrive"
+            layout="@layout/page_drive"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/pageYoutube"
+            layout="@layout/page_youtube"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/pageEngine"
+            layout="@layout/page_engine"
+            android:visibility="gone" />
+    </FrameLayout>
+
     <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_marginStart="10dp"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:id="@+id/navBar"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:background="@drawable/navbar"
+        android:orientation="horizontal"
+        android:padding="3dp">
 
-        <!-- Fuel / trip -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="0dp"
-            android:background="@drawable/card"
-            android:orientation="vertical"
-            android:padding="10dp">
-
-            <TextView
-                android:id="@+id/trip"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:text="รอข้อมูลน้ำมัน"
-                android:textColor="#C9D1DB"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <!-- OBD-II (ELM327) -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/card"
-            android:orientation="vertical"
-            android:padding="10dp">
-
-            <TextView
-                android:id="@+id/obd"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:text="OBD: ยังไม่เริ่ม"
-                android:textColor="#C9D1DB"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <!-- Live frames, for decoding -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginTop="8dp"
-            android:layout_weight="1"
-            android:background="@drawable/card"
-            android:orientation="vertical"
-            android:padding="8dp">
-
-            <TextView
-                android:id="@+id/body"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:textColor="#9AA4B2"
-                android:textSize="12sp" />
-
-            <ScrollView
-                android:layout_width="match_parent"
-                android:layout_height="match_parent">
-
-                <TextView
-                    android:id="@+id/frames"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="monospace"
-                    android:textColor="#4CC2FF"
-                    android:textSize="11sp" />
-            </ScrollView>
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btnPin"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:text="ปักหมุด ★"
-                android:textSize="15sp" />
-
-            <Button
-                android:id="@+id/btnRec"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:text="หยุดบันทึก"
-                android:textSize="15sp" />
-
-            <Button
-                android:id="@+id/btnLogger"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:text="Logger / ส่งไฟล์"
-                android:textSize="15sp" />
-        </LinearLayout>
+        <Button android:id="@+id/tabOverview" style="@style/Tab" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="ภาพรวม" />
+        <Button android:id="@+id/tabDrive" style="@style/Tab" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="โหมดขับ" />
+        <Button android:id="@+id/tabYoutube" style="@style/Tab" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="YouTube" />
+        <Button android:id="@+id/tabEngine" style="@style/Tab" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="เครื่องยนต์" />
+        <Button android:id="@+id/tabHistory" style="@style/Tab" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="ประวัติ / บันทึก" />
+        <Button android:id="@+id/btnPin" style="@style/Tab" android:layout_width="140dp" android:layout_height="match_parent" android:text="ปักหมุด ★" android:textColor="#FBBF24" />
     </LinearLayout>
 </LinearLayout>

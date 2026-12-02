@@ -2,34 +2,76 @@ package th.civic.canlogger;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.drawable.Drawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.webkit.CookieManager;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
-/** Full-screen car data. Logging and the OBD reader run in the background. */
+/** v2: Overview / Drive / YouTube / Engine pages with a tab bar. Logging and OBD run in the background. */
 public class DashboardActivity extends Activity {
 
-    private static final int TURN_ON = 0xFF3DDC97;
-    private static final int TURN_OFF = 0xFF232A32;
+    private static final String YT_HOME = "https://m.youtube.com/";
+    private static final int TAB_OVERVIEW = 0, TAB_DRIVE = 1, TAB_YOUTUBE = 2, TAB_ENGINE = 3;
 
-    private TextView clock, status, speed, rpmText, turnL, turnR, launch, trip, body, frames, obd;
-    private ProgressBar rpmBar;
-    private View chart;
-    private Button btnRec;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final SimpleDateFormat hhmm = new SimpleDateFormat("HH:mm", Locale.US);
+    private LayoutInflater inflater;
+
+    // shell
+    private TextView clock, chipCan, chipObd, chipRec;
+    private View[] pages;
+    private Button[] tabs;
+    private int currentTab = TAB_OVERVIEW;
+
+    // overview
+    private GaugeView ovGauge;
+    private CarTopView ovCar;
+    private TextView ovTurnL, ovTurnR, ovDoorPill, ovLaunchSub, ovEngineStatus, ovFuelSub, ovFuelNote;
+    private TextView[] ovBodyRows, ovLaunch, ovEngine;
+    private ChartView ovChart;
+    private FuelBarsView ovFuelBars;
+
+    // drive
+    private TextView drSpeed, drTurnL, drTurnR, drRpm, drThr, drLaunchSub;
+    private RpmBarView drRpmBar;
+    private TextView[] drLaunch, drTiles;
+
+    // youtube
+    private WebView yt;
+    private boolean ytLoaded, ytFull;
+    private EditText ytSearch;
+    private TextView ytTitle, ytSpeed, ytTurnL, ytTurnR, ytRpm, ytThr, ytStatus, ytLaunchVal, ytFuelVal;
+    private RpmBarView ytRpmBar;
+    private View ytSide, topBar;
+    private TextView[] ytTiles;
+
+    // engine
+    private TextView enStatus, enObd, enBody, enFrames;
+    private TextView[] enGrid;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -42,41 +84,13 @@ public class DashboardActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_dashboard);
+        inflater = LayoutInflater.from(this);
 
-        clock = findViewById(R.id.clock);
-        status = findViewById(R.id.status);
-        speed = findViewById(R.id.speed);
-        rpmText = findViewById(R.id.rpm);
-        rpmBar = findViewById(R.id.rpmBar);
-        turnL = findViewById(R.id.turnL);
-        turnR = findViewById(R.id.turnR);
-        launch = findViewById(R.id.launch);
-        trip = findViewById(R.id.trip);
-        body = findViewById(R.id.body);
-        frames = findViewById(R.id.frames);
-        obd = findViewById(R.id.obd);
-        btnRec = findViewById(R.id.btnRec);
-        chart = findViewById(R.id.chart);
-
-        findViewById(R.id.btnPin).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                boolean ok = LoggerService.mark("pin");
-                Toast.makeText(DashboardActivity.this,
-                        ok ? "ปักหมุดแล้ว #" + LoggerState.marks.get() : "ยังไม่ได้บันทึกอยู่",
-                        Toast.LENGTH_SHORT).show();
-            }
-        });
-        btnRec.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                if (LoggerState.running) stopService(new Intent(DashboardActivity.this, LoggerService.class));
-                else LoggerService.startWithSavedSettings(DashboardActivity.this);
-            }
-        });
-        findViewById(R.id.btnLogger).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                startActivity(new Intent(DashboardActivity.this, MainActivity.class));
-            }
-        });
+        bindShell();
+        bindOverview();
+        bindDrive();
+        bindYoutube();
+        bindEngine();
 
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS",
@@ -85,8 +99,233 @@ public class DashboardActivity extends Activity {
             requestPermissions(new String[]{"android.permission.BLUETOOTH_CONNECT"}, 1);
         }
         ObdClient.start(this);
-        // Record automatically whenever the dashboard is opened.
         LoggerService.startWithSavedSettings(this);
+
+        selectTab(prefs().getInt("tab", TAB_OVERVIEW));
+    }
+
+    // ------------------------------------------------------------ binding
+
+    private void bindShell() {
+        topBar = findViewById(R.id.topBar);
+        clock = findViewById(R.id.clock);
+        chipCan = findViewById(R.id.chipCan);
+        chipObd = findViewById(R.id.chipObd);
+        chipRec = findViewById(R.id.chipRec);
+        pages = new View[]{findViewById(R.id.pageOverview), findViewById(R.id.pageDrive),
+                findViewById(R.id.pageYoutube), findViewById(R.id.pageEngine)};
+        tabs = new Button[]{findViewById(R.id.tabOverview), findViewById(R.id.tabDrive),
+                findViewById(R.id.tabYoutube), findViewById(R.id.tabEngine)};
+        for (int i = 0; i < tabs.length; i++) {
+            final int idx = i;
+            tabs[i].setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { selectTab(idx); }
+            });
+        }
+        findViewById(R.id.tabHistory).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startActivity(new Intent(DashboardActivity.this, MainActivity.class));
+            }
+        });
+        findViewById(R.id.btnPin).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                boolean ok = LoggerService.mark("pin");
+                toast(ok ? "ปักหมุดแล้ว #" + LoggerState.marks.get() : "ยังไม่ได้บันทึกอยู่ (แตะ REC เพื่อเริ่ม)");
+            }
+        });
+        chipRec.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (LoggerState.running) stopService(new Intent(DashboardActivity.this, LoggerService.class));
+                else LoggerService.startWithSavedSettings(DashboardActivity.this);
+            }
+        });
+    }
+
+    private void bindOverview() {
+        ovGauge = findViewById(R.id.ovGauge);
+        ovCar = findViewById(R.id.ovCar);
+        ovTurnL = findViewById(R.id.ovTurnL);
+        ovTurnR = findViewById(R.id.ovTurnR);
+        ovDoorPill = findViewById(R.id.ovDoorPill);
+        ovLaunchSub = findViewById(R.id.ovLaunchSub);
+        ovEngineStatus = findViewById(R.id.ovEngineStatus);
+        ovFuelSub = findViewById(R.id.ovFuelSub);
+        ovFuelNote = findViewById(R.id.ovFuelNote);
+        ovChart = findViewById(R.id.ovChart);
+        ovFuelBars = findViewById(R.id.ovFuelBars);
+        ovBodyRows = rows((LinearLayout) findViewById(R.id.ovBody),
+                new String[]{"ไฟหน้า", "เข็มขัดคนขับ", "ฝาท้าย / ฝากระโปรง", "ปุ่มล่าสุด"}, 14);
+        ovLaunch = grid((LinearLayout) findViewById(R.id.ovLaunchTiles), 3,
+                new String[]{"0–20", "0–40", "0–60"}, 20, false);
+        ovEngine = grid((LinearLayout) findViewById(R.id.ovEngineGrid), 2,
+                new String[]{"คันเร่ง", "ภาระเครื่อง", "น้ำหล่อเย็น", "อากาศเข้า",
+                        "Fuel trim สั้น / ยาว", "แบตเตอรี่", "MAP · MAF", "จุดระเบิด"}, 20, true);
+    }
+
+    private void bindDrive() {
+        drSpeed = findViewById(R.id.drSpeed);
+        drTurnL = findViewById(R.id.drTurnL);
+        drTurnR = findViewById(R.id.drTurnR);
+        drRpm = findViewById(R.id.drRpm);
+        drThr = findViewById(R.id.drThr);
+        drLaunchSub = findViewById(R.id.drLaunchSub);
+        drRpmBar = findViewById(R.id.drRpmBar);
+        drLaunch = rows((LinearLayout) findViewById(R.id.drLaunch), new String[]{"0–20", "0–40", "0–60"}, 26);
+        drTiles = grid((LinearLayout) findViewById(R.id.drTiles), 2,
+                new String[]{"น้ำหล่อเย็น", "อากาศเข้า", "แบตเตอรี่", "ถังนี้"}, 30, true);
+    }
+
+    private void bindYoutube() {
+        yt = findViewById(R.id.ytWeb);
+        ytSearch = findViewById(R.id.ytSearch);
+        ytTitle = findViewById(R.id.ytTitle);
+        ytSpeed = findViewById(R.id.ytSpeed);
+        ytTurnL = findViewById(R.id.ytTurnL);
+        ytTurnR = findViewById(R.id.ytTurnR);
+        ytRpm = findViewById(R.id.ytRpm);
+        ytThr = findViewById(R.id.ytThr);
+        ytStatus = findViewById(R.id.ytStatus);
+        ytRpmBar = findViewById(R.id.ytRpmBar);
+        ytSide = findViewById(R.id.ytSide);
+        ytTiles = grid((LinearLayout) findViewById(R.id.ytTiles), 2,
+                new String[]{"น้ำหล่อเย็น", "อากาศเข้า", "แบตเตอรี่", "Fuel trim ยาว"}, 22, true);
+        View rl = findViewById(R.id.ytRowLaunch), rf = findViewById(R.id.ytRowFuel);
+        ((TextView) rl.findViewById(R.id.rowLabel)).setText("ออกตัวล่าสุด 0–60");
+        ((TextView) rf.findViewById(R.id.rowLabel)).setText("ถังนี้");
+        ytLaunchVal = rl.findViewById(R.id.rowValue);
+        ytFuelVal = rf.findViewById(R.id.rowValue);
+        ytLaunchVal.setTextSize(18);
+        ytFuelVal.setTextSize(18);
+
+        WebSettings s = yt.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(yt, true);
+        yt.setWebViewClient(new WebViewClient());
+        yt.setWebChromeClient(new WebChromeClient() {
+            @Override public void onReceivedTitle(WebView view, String title) {
+                ytTitle.setText(title);
+            }
+        });
+
+        click(R.id.ytBack, new Runnable() { public void run() { if (yt.canGoBack()) yt.goBack(); } });
+        click(R.id.ytHome, new Runnable() { public void run() { yt.loadUrl(YT_HOME); } });
+        click(R.id.ytPlaylist, new Runnable() { public void run() { yt.loadUrl("https://m.youtube.com/feed/library"); } });
+        click(R.id.ytFull, new Runnable() { public void run() { setYtFull(!ytFull); } });
+        ytSearch.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView v, int actionId, KeyEvent e) {
+                if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE
+                        || (e != null && e.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                    ytGo(ytSearch.getText().toString().trim());
+                    return true;
+                }
+                return false;
+            }
+        });
+    }
+
+    private void bindEngine() {
+        enStatus = findViewById(R.id.enStatus);
+        enObd = findViewById(R.id.enObd);
+        enBody = findViewById(R.id.enBody);
+        enFrames = findViewById(R.id.enFrames);
+        enGrid = grid((LinearLayout) findViewById(R.id.enGrid), 2,
+                new String[]{"คันเร่ง", "ภาระเครื่อง", "น้ำหล่อเย็น", "อากาศเข้า", "Fuel trim สั้น (STFT)",
+                        "Fuel trim ยาว (LTFT)", "MAP", "MAF", "จุดระเบิด", "แบตเตอรี่"}, 26, true);
+    }
+
+    /** Builds rows of tiles; returns the value TextViews in order. */
+    private TextView[] grid(LinearLayout container, int cols, String[] labels, float valueSp, boolean fillHeight) {
+        TextView[] out = new TextView[labels.length];
+        int rowsN = (labels.length + cols - 1) / cols;
+        int gap = dp(8);
+        for (int r = 0; r < rowsN; r++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rp = fillHeight
+                    ? new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+                    : new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT);
+            if (r > 0) rp.topMargin = gap;
+            container.addView(row, rp);
+            for (int c = 0; c < cols; c++) {
+                int i = r * cols + c;
+                View tile = inflater.inflate(R.layout.item_tile, row, false);
+                LinearLayout.LayoutParams tp = (LinearLayout.LayoutParams) tile.getLayoutParams();
+                if (c > 0) tp.setMarginStart(gap);
+                row.addView(tile, tp);
+                if (i >= labels.length) {
+                    tile.setVisibility(View.INVISIBLE);
+                    continue;
+                }
+                ((TextView) tile.findViewById(R.id.tileLabel)).setText(labels[i]);
+                TextView v = tile.findViewById(R.id.tileValue);
+                v.setTextSize(valueSp);
+                out[i] = v;
+            }
+        }
+        return out;
+    }
+
+    /** Builds label/value rows; returns the value TextViews in order. */
+    private TextView[] rows(LinearLayout container, String[] labels, float valueSp) {
+        TextView[] out = new TextView[labels.length];
+        for (int i = 0; i < labels.length; i++) {
+            View row = inflater.inflate(R.layout.item_row, container, false);
+            ((TextView) row.findViewById(R.id.rowLabel)).setText(labels[i]);
+            out[i] = row.findViewById(R.id.rowValue);
+            out[i].setTextSize(valueSp);
+            container.addView(row);
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------ tabs, youtube
+
+    private void selectTab(int idx) {
+        if (idx < 0 || idx >= pages.length) idx = TAB_OVERVIEW;
+        currentTab = idx;
+        for (int i = 0; i < pages.length; i++) {
+            pages[i].setVisibility(i == idx ? View.VISIBLE : View.GONE);
+            tabs[i].setBackgroundResource(i == idx ? R.drawable.tab_on : android.R.color.transparent);
+            tabs[i].setTextColor(i == idx ? Theme.TEXT : Theme.SUB);
+        }
+        if (idx == TAB_YOUTUBE && !ytLoaded) {
+            ytLoaded = true;
+            yt.loadUrl(YT_HOME);
+        }
+        if (idx != TAB_YOUTUBE && ytFull) setYtFull(false);
+        prefs().edit().putInt("tab", idx).apply();
+    }
+
+    private void ytGo(String q) {
+        if (q.isEmpty()) return;
+        String url;
+        if (q.startsWith("http://") || q.startsWith("https://")) url = q;
+        else if (q.contains("youtu.be/") || q.contains("youtube.com/")) url = "https://" + q;
+        else url = "https://m.youtube.com/results?search_query=" + Uri.encode(q);
+        yt.loadUrl(url);
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(ytSearch.getWindowToken(), 0);
+        ytSearch.clearFocus();
+    }
+
+    private void setYtFull(boolean full) {
+        ytFull = full;
+        ytSide.setVisibility(full ? View.GONE : View.VISIBLE);
+        topBar.setVisibility(full ? View.GONE : View.VISIBLE);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (currentTab == TAB_YOUTUBE) {
+            if (ytFull) { setYtFull(false); return; }
+            if (yt.canGoBack()) { yt.goBack(); return; }
+        }
+        super.onBackPressed();
     }
 
     @Override
@@ -97,104 +336,259 @@ public class DashboardActivity extends Activity {
 
     @Override
     protected void onPause() {
+        // The WebView is not paused, so a video keeps playing on other tabs.
         handler.removeCallbacks(tick);
         super.onPause();
     }
+
+    @Override
+    protected void onDestroy() {
+        yt.destroy();
+        super.onDestroy();
+    }
+
+    // ------------------------------------------------------------ refresh
 
     private void refresh() {
         long now = System.currentTimeMillis();
         clock.setText(hhmm.format(new Date(now)));
 
-        // Status line
-        StringBuilder st = new StringBuilder();
-        boolean live = now - CarState.lastFrameMs < 3000;
-        st.append(live ? "CAN ● " + CarState.fps + " เฟรม/วิ" : "CAN ○ ไม่มีข้อมูล");
+        // chips
+        boolean canLive = now - CarState.lastFrameMs < 3000;
+        chipCan.setText("● CAN");
+        chipCan.setTextColor(canLive ? Theme.OK : Theme.SUB);
+        chipObd.setText(ObdClient.connected ? "● OBD " + ObdClient.readsPerSec + "/s" : "○ OBD");
+        chipObd.setTextColor(ObdClient.connected ? Theme.OK : Theme.SUB);
         if (LoggerState.running) {
             long sec = (now - LoggerState.startMs) / 1000;
-            st.append(String.format(Locale.US, "  ·  REC %02d:%02d:%02d", sec / 3600, (sec / 60) % 60, sec % 60));
+            chipRec.setText(String.format(Locale.US, "● REC %02d:%02d:%02d", sec / 3600, (sec / 60) % 60, sec % 60));
+            chipRec.setTextColor(Theme.BAD);
         } else {
-            st.append("  ·  ไม่ได้บันทึก");
+            chipRec.setText("○ ไม่ได้บันทึก");
+            chipRec.setTextColor(Theme.SUB);
         }
-        status.setText(st.toString());
-        status.setTextColor(live ? 0xFF3DDC97 : 0xFF9AA4B2);
-        btnRec.setText(LoggerState.running ? "หยุดบันทึก" : "เริ่มบันทึก ●");
 
-        // Speed and rpm (confirmed)
-        double v = CarState.speedKmh;
-        speed.setText(v < 0 ? "—" : String.valueOf(Math.round(v)));
-        int r = CarState.rpm;
-        rpmText.setText(r < 0 ? "— rpm" : String.format(Locale.US, "%,d rpm", r));
-        rpmBar.setProgress(Math.max(r, 0));
+        double speed = CarState.speedKmh;
+        int rpm = CarState.rpm;
+        double thr = CarState.obd(0x11);
+        String speedTxt = speed < 0 ? "—" : String.valueOf(Math.round(speed));
+        String rpmTxt = rpm < 0 ? "— rpm" : String.format(Locale.US, "%,d rpm", rpm);
+        String thrTxt = Double.isNaN(thr) ? "คันเร่ง —" : String.format(Locale.US, "คันเร่ง %.0f%%", thr);
 
-        // Turn signals: bit 0x10 / 0x08 (which side is which still to confirm)
-        boolean blinking = now - CarState.turnSeenMs < 900;
-        turnL.setTextColor(blinking && (CarState.turnLastOn & 0x10) != 0 ? TURN_ON : TURN_OFF);
-        turnR.setTextColor(blinking && (CarState.turnLastOn & 0x08) != 0 ? TURN_ON : TURN_OFF);
+        boolean blink = now - CarState.turnSeenMs < 900;
+        int left = blink && (CarState.turnLastOn & 0x10) != 0 ? Theme.OK : Theme.LINE;
+        int right = blink && (CarState.turnLastOn & 0x08) != 0 ? Theme.OK : Theme.LINE;
 
-        // Launch timing
+        byte[] body = CarState.body;
+        int doorBits = body == null ? -1 : body[0] & 0xFF;
+        String doors = CarState.doorsText();
+        boolean anyOpen = doorBits > 0 && (doorBits & 0xFC) != 0;
+
+        double cool = CarState.obd(0x05), iat = CarState.obd(0x0F), volt = CarState.obd(0x42);
+        double stft = CarState.obd(0x06), ltft = CarState.obd(0x07), load = CarState.obd(0x04);
+        double map = CarState.obd(0x0B), maf = CarState.obd(0x10), timing = CarState.obd(0x0E);
+        String[] health = health(speed, rpm, cool, iat, stft, ltft, volt);
+
         CarState.Launch last = CarState.lastLaunch, best = CarState.bestLaunch;
-        if (last == null) {
-            launch.setText("รอออกตัวจากหยุดนิ่ง\n(จับ 0-20 / 0-40 / 0-60 km/h)");
-        } else {
-            launch.setText(String.format(Locale.US,
-                    "         ล่าสุด   ดีสุด\n0-20   %6s  %6s\n0-40   %6s  %6s\n0-60   %6s  %6s\nรอบสูงสุด %,d rpm\nคันเร่งสูงสุด %s",
-                    CarState.fmt(last.t20), CarState.fmt(best.t20),
-                    CarState.fmt(last.t40), CarState.fmt(best.t40),
-                    CarState.fmt(last.t60), CarState.fmt(best.t60), last.maxRpm,
-                    last.maxThrottle < 0 ? "— (ต้องมี OBD)" : Math.round(last.maxThrottle) + "%"));
+
+        // ---- overview
+        if (currentTab == TAB_OVERVIEW) {
+            ovGauge.set(speed, rpm);
+            ovTurnL.setTextColor(left);
+            ovTurnR.setTextColor(right);
+            ovCar.setDoorBits(doorBits);
+            ovDoorPill.setText(body == null ? "ยังไม่มีข้อมูล" : anyOpen ? doors.replace("เปิด: ", "") + " เปิด" : "ประตูปิดครบ");
+            ovDoorPill.setTextColor(anyOpen ? Theme.WARN : Theme.OK);
+            ovBodyRows[0].setText(body == null ? "—" : CarState.headlights() ? "เปิด" : "ปิด");
+            ovBodyRows[0].setTextColor(CarState.headlights() ? Theme.INFO : Theme.TEXT);
+            ovBodyRows[1].setText(body == null ? "—" : CarState.seatbelt() ? "คาดแล้ว" : "ไม่คาด");
+            ovBodyRows[1].setTextColor(body != null && !CarState.seatbelt() ? Theme.WARN : Theme.OK);
+            boolean bootOrBonnet = doorBits > 0 && (doorBits & 0x0C) != 0;
+            ovBodyRows[2].setText(body == null ? "—" : bootOrBonnet ? "เปิด" : "ปิด");
+            ovBodyRows[2].setTextColor(bootOrBonnet ? Theme.WARN : Theme.TEXT);
+            ovBodyRows[3].setText(CarState.lastKey == null ? "—" : CarState.lastKey);
+
+            if (last == null) {
+                for (TextView t : ovLaunch) t.setText("—");
+                ovLaunchSub.setText("รอออกตัวจากหยุดนิ่ง");
+            } else {
+                ovLaunch[0].setText(sec(last.t20));
+                ovLaunch[1].setText(sec(last.t40));
+                ovLaunch[2].setText(sec(last.t60));
+                ovLaunch[2].setTextColor(last.t60 > 0 ? Theme.OK : Theme.TEXT);
+                ovLaunchSub.setText("คันเร่งสูงสุด " + (last.maxThrottle < 0 ? "—" : Math.round(last.maxThrottle) + "%")
+                        + " · รอบ " + String.format(Locale.US, "%,d", last.maxRpm));
+            }
+
+            ovEngine[0].setText(fmt(thr, "%.0f%%"));
+            ovEngine[1].setText(fmt(load, "%.0f%%"));
+            ovEngine[2].setText(fmt(cool, "%.0f°C"));
+            ovEngine[3].setText(fmt(iat, "%.0f°C"));
+            ovEngine[4].setText(fmt(stft, "%+.1f") + " / " + fmt(ltft, "%+.1f%%"));
+            ovEngine[5].setText(fmt(volt, "%.1f V"));
+            ovEngine[6].setText(fmt(map, "%.0f kPa") + " · " + fmt(maf, "%.1f g/s"));
+            ovEngine[7].setText(fmt(timing, "%.0f°"));
+            pill(ovEngineStatus, health);
+            ovChart.invalidate();
+            fuel();
         }
 
-        // Fuel / trip
-        StringBuilder f = new StringBuilder();
-        if (CarState.driveKm >= 0) {
-            f.append(String.format(Locale.US, "รอบนี้?     %6.1f km   %5s km/L\n", CarState.driveKm, kmlText(CarState.driveKmL)));
+        // ---- drive
+        if (currentTab == TAB_DRIVE) {
+            drSpeed.setText(speedTxt);
+            drTurnL.setTextColor(left);
+            drTurnR.setTextColor(right);
+            drRpm.setText(rpmTxt);
+            drThr.setText(thrTxt);
+            drRpmBar.setRpm(rpm);
+            drLaunch[0].setText(last == null ? "—" : sec(last.t20) + " s");
+            drLaunch[1].setText(last == null ? "—" : sec(last.t40) + " s");
+            drLaunch[2].setText(last == null ? "—" : sec(last.t60) + " s");
+            drLaunch[2].setTextColor(last != null && last.t60 > 0 ? Theme.OK : Theme.TEXT);
+            drLaunchSub.setText(best == null ? "ยังไม่มีการออกตัวจากหยุดนิ่ง"
+                    : "ดีสุด 0–60 " + sec(best.t60) + " s · คันเร่งสูงสุด "
+                    + (last == null || last.maxThrottle < 0 ? "—" : Math.round(last.maxThrottle) + "%"));
+            drTiles[0].setText(fmt(cool, "%.0f°"));
+            drTiles[1].setText(fmt(iat, "%.0f°"));
+            drTiles[2].setText(fmt(volt, "%.1fV"));
+            drTiles[3].setText(CarState.tripAKmL < 0 ? "—" : String.format(Locale.US, "%.1f km/L", CarState.tripAKmL));
+            drTiles[1].setTextColor(iat > 60 && speed > 30 ? Theme.WARN : Theme.TEXT);
         }
-        if (CarState.tripAKm >= 0) {
-            f.append(String.format(Locale.US, "Trip A      %6.1f km   %5s km/L\n", CarState.tripAKm, kmlText(CarState.tripAKmL)));
-            double[] hk = CarState.histKm, hl = CarState.histKmL;
-            if (hk != null) {
-                for (int i = 0; i < hk.length; i++) {
-                    f.append(String.format(Locale.US, "ก่อนหน้า %d  %6.1f km   %5s km/L\n", i + 1, hk[i], kmlText(hl[i])));
-                }
+
+        // ---- youtube (side panel)
+        if (currentTab == TAB_YOUTUBE && !ytFull) {
+            ytSpeed.setText(speedTxt);
+            ytTurnL.setTextColor(left);
+            ytTurnR.setTextColor(right);
+            ytRpm.setText(rpmTxt);
+            ytThr.setText(thrTxt);
+            ytRpmBar.setRpm(rpm);
+            String st = body == null ? "ยังไม่มีข้อมูลตัวรถ"
+                    : (anyOpen ? doors : "ประตูปิดครบ") + " · " + (CarState.seatbelt() ? "เข็มขัดคาดแล้ว" : "ไม่คาดเข็มขัด")
+                    + (CarState.headlights() ? " · ไฟหน้าเปิด" : "");
+            ytStatus.setText("●  " + st);
+            ytStatus.setTextColor(anyOpen || (body != null && !CarState.seatbelt()) ? Theme.WARN : Theme.TEXT);
+            ytTiles[0].setText(fmt(cool, "%.0f°"));
+            ytTiles[1].setText(fmt(iat, "%.0f°"));
+            ytTiles[2].setText(fmt(volt, "%.1fV"));
+            ytTiles[3].setText(fmt(ltft, "%+.1f%%"));
+            ytLaunchVal.setText(last == null ? "—" : sec(last.t60) + " s");
+            ytLaunchVal.setTextColor(last != null && last.t60 > 0 ? Theme.OK : Theme.TEXT);
+            ytFuelVal.setText(CarState.tripAKm < 0 ? "—"
+                    : String.format(Locale.US, "%.1f km · %s km/L", CarState.tripAKm, kml(CarState.tripAKmL)));
+        }
+
+        // ---- engine
+        if (currentTab == TAB_ENGINE) {
+            pill(enStatus, health);
+            enObd.setText(ObdClient.status + (ObdClient.connected ? " · " + ObdClient.readsPerSec + " ค่า/วิ" : ""));
+            enGrid[0].setText(fmt(thr, "%.0f%%"));
+            enGrid[1].setText(fmt(load, "%.0f%%"));
+            enGrid[2].setText(fmt(cool, "%.0f°C"));
+            enGrid[3].setText(fmt(iat, "%.0f°C"));
+            enGrid[4].setText(fmt(stft, "%+.1f%%"));
+            enGrid[5].setText(fmt(ltft, "%+.1f%%"));
+            enGrid[6].setText(fmt(map, "%.0f kPa"));
+            enGrid[7].setText(fmt(maf, "%.1f g/s"));
+            enGrid[8].setText(fmt(timing, "%.0f°"));
+            enGrid[9].setText(fmt(volt, "%.2f V"));
+            enBody.setText(body == null ? "ยังไม่มีข้อมูลตัวรถ"
+                    : "ประตู: " + doors + "\nไฟหน้า " + (CarState.headlights() ? "เปิด" : "ปิด")
+                    + " · เข็มขัด " + (CarState.seatbelt() ? "คาด" : "ไม่คาด")
+                    + (CarState.lastKey == null ? "" : " · ปุ่มล่าสุด " + CarState.lastKey)
+                    + (CarState.boxVersion == null ? "" : "\nกล่อง: " + CarState.boxVersion)
+                    + "\n[24: " + RaiseParser.hex(body) + "]");
+            enFrames.setText(LoggerState.typesText(now));
+        }
+    }
+
+    private void fuel() {
+        double[] hk = CarState.histKmL;
+        double cur = CarState.tripAKmL;
+        if (hk == null) {
+            ovFuelBars.setValues(new double[0], -1);
+            ovFuelSub.setText("รอข้อมูลจากรถ");
+            ovFuelNote.setText("");
+            return;
+        }
+        double[] v = {hk[2], hk[1], hk[0], cur};
+        ovFuelSub.setText(CarState.tripAKm < 0 ? "" :
+                String.format(Locale.US, "ถังนี้ %.1f km · %s km/L", CarState.tripAKm, kml(cur)));
+        // Flag the past tank that is clearly worse than the others (more than 10 % below their average)
+        int warn = -1;
+        String note = "km/L ต่อถัง (ค่าจากหน้าปัด)";
+        double worst = 0;
+        for (int i = 0; i < 3; i++) {
+            if (v[i] <= 0) continue;
+            double sum = 0;
+            int n = 0;
+            for (int j = 0; j < 3; j++) {
+                if (j != i && v[j] > 0) { sum += v[j]; n++; }
+            }
+            if (n == 0) continue;
+            double worse = (sum / n) / v[i] - 1;
+            if (worse > 0.10 && worse > worst) {
+                worst = worse;
+                warn = i;
             }
         }
-        trip.setText(f.length() == 0 ? "รอข้อมูลน้ำมัน" : f.toString().trim());
-
-        byte[] bd = CarState.body;
-        if (bd == null) {
-            body.setText("ตัวรถ: —");
-        } else {
-            String key = CarState.lastKey != null && now - CarState.lastKeyMs < 5000 ? "  ·  ปุ่ม " + CarState.lastKey : "";
-            body.setText("ไฟหน้า " + (CarState.headlights() ? "เปิด" : "ปิด")
-                    + "  ·  เข็มขัด " + (CarState.seatbelt() ? "คาด" : "ไม่คาด") + "?"
-                    + "  ·  ประตู " + CarState.doorsText()
-                    + key + "   [24: " + RaiseParser.hex(bd) + "]");
+        if (warn >= 0) {
+            String[] names = {"ก่อน 3", "ก่อน 2", "ถังก่อน"};
+            note = String.format(Locale.US, "%s กินน้ำมันขึ้น ~%.0f%% จากถังอื่น", names[warn], worst * 100);
         }
-        obd.setText(obdText());
-        chart.invalidate();
-        frames.setText(LoggerState.typesText(now));
+        ovFuelBars.setValues(v, warn);
+        ovFuelNote.setText(note);
+        ovFuelNote.setTextColor(warn >= 0 ? Theme.WARN : Theme.SUB);
     }
 
-    private static String obdText() {
-        StringBuilder sb = new StringBuilder(ObdClient.status);
-        if (ObdClient.connected) sb.append("  ·  ").append(ObdClient.readsPerSec).append(" ค่า/วิ");
-        sb.append('\n')
-          .append(String.format(Locale.US, "คันเร่ง %5s   ภาระ %5s   น้ำ %5s\n",
-                  v(0x11, "%.0f%%"), v(0x04, "%.0f%%"), v(0x05, "%.0f°C")))
-          .append(String.format(Locale.US, "อากาศเข้า %4s   STFT %6s   LTFT %6s\n",
-                  v(0x0F, "%.0f°C"), v(0x06, "%+.1f%%"), v(0x07, "%+.1f%%")))
-          .append(String.format(Locale.US, "MAP %7s   MAF %9s   จุดระเบิด %5s   แบต %6s",
-                  v(0x0B, "%.0fkPa"), v(0x10, "%.1fg/s"), v(0x0E, "%.0f°"), v(0x42, "%.1fV")));
-        return sb.toString();
+    /** Returns {text, "ok"|"warn"|"none"} for the engine status pill. */
+    private static String[] health(double speed, int rpm, double cool, double iat, double stft, double ltft, double volt) {
+        if (!ObdClient.connected && Double.isNaN(cool)) return new String[]{"ยังไม่มีข้อมูล OBD", "none"};
+        List<String> issues = new ArrayList<>();
+        if (cool > 105) issues.add("น้ำร้อน");
+        if (iat > 60 && speed > 30) issues.add("อากาศเข้าร้อน");
+        if (Math.abs(ltft) > 10 || Math.abs(stft) > 15) issues.add("fuel trim");
+        if (rpm > 400 && (volt < 12.4 || volt > 15.0)) issues.add("ไฟชาร์จ");
+        if (issues.isEmpty()) return new String[]{"ปกติทั้งหมด", "ok"};
+        StringBuilder sb = new StringBuilder("ตรวจสอบ: ");
+        for (int i = 0; i < issues.size(); i++) sb.append(i > 0 ? ", " : "").append(issues.get(i));
+        return new String[]{sb.toString(), "warn"};
     }
 
-    private static String v(int pid, String fmt) {
-        double x = CarState.obd(pid);
-        return Double.isNaN(x) ? "—" : String.format(Locale.US, fmt, x);
+    private void pill(TextView t, String[] h) {
+        t.setText(h[0]);
+        int col = "ok".equals(h[1]) ? Theme.OK : "warn".equals(h[1]) ? Theme.WARN : Theme.SUB;
+        t.setTextColor(col);
+        Drawable bg = t.getBackground();
+        if (bg != null) bg.mutate().setTint("ok".equals(h[1]) ? 0xFF0F2A20 : "warn".equals(h[1]) ? 0xFF2A2210 : Theme.TILE);
     }
 
-    private static String kmlText(double v) {
+    // ------------------------------------------------------------ helpers
+
+    private static String fmt(double v, String f) {
+        return Double.isNaN(v) ? "—" : String.format(Locale.US, f, v);
+    }
+
+    private static String sec(double s) {
+        return CarState.fmt(s);
+    }
+
+    private static String kml(double v) {
         return v < 0 ? "—" : String.format(Locale.US, "%.1f", v);
+    }
+
+    private void click(int id, final Runnable r) {
+        findViewById(id).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { r.run(); }
+        });
+    }
+
+    private SharedPreferences prefs() {
+        return getSharedPreferences("cfg", MODE_PRIVATE);
+    }
+
+    private void toast(String s) {
+        Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
     }
 
     private int dp(int v) {

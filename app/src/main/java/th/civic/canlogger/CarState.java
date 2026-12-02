@@ -94,6 +94,7 @@ public class CarState {
     private static final long[] histT = new long[HIST];
     private static final float[] histSpeed = new float[HIST];
     private static final float[] histRpm = new float[HIST];
+    private static final float[] histThr = new float[HIST];
     private static int histPos, histLen;
 
     static synchronized void countFrame(long now) {
@@ -167,6 +168,7 @@ public class CarState {
         histT[histPos] = now;
         histSpeed[histPos] = (float) v;
         histRpm[histPos] = Math.max(rpm, 0);
+        histThr[histPos] = now - obdT[0x11] < 2000 ? (float) obd[0x11] : -1f;
         histPos = (histPos + 1) % HIST;
         if (histLen < HIST) histLen++;
 
@@ -209,14 +211,15 @@ public class CarState {
         LoggerState.addRecent("ออกตัว: 0-20 " + fmt(l.t20) + " s, 0-40 " + fmt(l.t40) + " s, 0-60 " + fmt(l.t60) + " s");
     }
 
-    /** Copies the chart history, oldest first. Returns the number of samples. */
-    public static synchronized int copyHistory(long[] t, float[] speed, float[] rpmOut) {
+    /** Copies the chart history, oldest first. throttle is -1 where no OBD value was fresh. Returns the count. */
+    public static synchronized int copyHistory(long[] t, float[] speed, float[] rpmOut, float[] thrOut) {
         int start = (histPos - histLen + HIST) % HIST;
         for (int i = 0; i < histLen; i++) {
             int j = (start + i) % HIST;
             t[i] = histT[j];
             speed[i] = histSpeed[j];
             rpmOut[i] = histRpm[j];
+            thrOut[i] = histThr[j];
         }
         return histLen;
     }

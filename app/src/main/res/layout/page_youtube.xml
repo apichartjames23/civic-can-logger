@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v2 · YouTube -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal">
+
+    <LinearLayout
+        style="@style/Card"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="816"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:orientation="horizontal">
+
+            <Button android:id="@+id/ytBack" style="@style/Tool" android:layout_width="wrap_content" android:layout_height="match_parent" android:contentDescription="ย้อนกลับ" android:text="‹" android:textSize="22sp" />
+            <Button android:id="@+id/ytHome" style="@style/Tool" android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_marginStart="6dp" android:contentDescription="หน้าแรก" android:text="⌂" android:textSize="20sp" />
+
+            <EditText
+                android:id="@+id/ytSearch"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/field"
+                android:hint="ค้นหา หรือวางลิงก์ YouTube"
+                android:imeOptions="actionSearch"
+                android:inputType="text"
+                android:paddingLeft="14dp"
+                android:paddingRight="14dp"
+                android:singleLine="true"
+                android:textColor="#E8EBEF"
+                android:textColorHint="#4B5563"
+                android:textSize="15sp" />
+
+            <Button android:id="@+id/ytPlaylist" style="@style/Tool" android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_marginStart="6dp" android:text="เพลย์ลิสต์" />
+            <Button android:id="@+id/ytFull" style="@style/Tool" android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_marginStart="6dp" android:contentDescription="ขยายวิดีโอ" android:text="⛶" android:textSize="18sp" />
+        </LinearLayout>
+
+        <WebView
+            android:id="@+id/ytWeb"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="8dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/ytTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#E8EBEF"
+            android:textSize="15sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/ytSide"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="10dp"
+        android:layout_weight="440"
+        android:orientation="vertical">
+
+        <LinearLayout
+            style="@style/Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/ytTurnL"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="◀"
+                    android:textColor="#1C2229"
+                    android:textSize="30sp" />
+
+                <TextView
+                    android:id="@+id/ytSpeed"
+                    style="@style/Num"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:text="—"
+                    android:textSize="64sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/ytTurnR"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="▶"
+                    android:textColor="#1C2229"
+                    android:textSize="30sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/ytRpm"
+                    style="@style/Num"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="— rpm"
+                    android:textColor="#FB923C"
+                    android:textSize="17sp" />
+
+                <TextView
+                    android:id="@+id/ytThr"
+                    style="@style/Lbl"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+
+            <th.civic.canlogger.RpmBarView
+                android:id="@+id/ytRpmBar"
+                android:layout_width="match_parent"
+                android:layout_height="12dp"
+                android:layout_marginTop="6dp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/ytStatus"
+            style="@style/Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:textColor="#E8EBEF"
+            android:textSize="14sp" />
+
+        <LinearLayout
+            android:id="@+id/ytTiles"
+            android:layout_width="match_parent"
+            android:layout_height="128dp"
+            android:layout_marginTop="10dp"
+            android:orientation="vertical" />
+
+        <LinearLayout
+            style="@style/Card"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="10dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="vertical">
+
+            <include
+                android:id="@+id/ytRowLaunch"
+                layout="@layout/item_row" />
+
+            <include
+                android:id="@+id/ytRowFuel"
+                layout="@layout/item_row" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
