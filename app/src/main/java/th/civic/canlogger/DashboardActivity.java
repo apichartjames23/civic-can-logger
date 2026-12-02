@@ -167,7 +167,7 @@ public class DashboardActivity extends Activity {
             String key = CarState.lastKey != null && now - CarState.lastKeyMs < 5000 ? "  ·  ปุ่ม " + CarState.lastKey : "";
             body.setText("ไฟหน้า " + (CarState.headlights() ? "เปิด" : "ปิด")
                     + "  ·  เข็มขัด " + (CarState.seatbelt() ? "คาด" : "ไม่คาด") + "?"
-                    + "  ·  ประตู " + (CarState.doorOpen() ? "เปิด" : "ปิด") + "?"
+                    + "  ·  ประตู " + CarState.doorsText()
                     + key + "   [24: " + RaiseParser.hex(bd) + "]");
         }
         obd.setText(obdText());

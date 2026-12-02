@@ -39,8 +39,27 @@ public class CarState {
     public static boolean headlights() { byte[] b = body; return b != null && b.length > 1 && (b[1] & 0x04) != 0; }
     /** 0x24 byte 1 bit 0x02: likely driver seatbelt (set when a drive starts, clears at each stop). */
     public static boolean seatbelt() { byte[] b = body; return b != null && b.length > 1 && (b[1] & 0x02) != 0; }
-    /** 0x24 byte 0 bit 0x40: likely a door open. */
+    /** 0x24 byte 0 bit 0x40: driver door. Kept for older callers. */
     public static boolean doorOpen() { byte[] b = body; return b != null && (b[0] & 0x40) != 0; }
+
+    /**
+     * Open doors from 0x24 byte 0, mapped from the 19:57 door test (opened in order
+     * driver, front passenger, rear left, rear right, boot): 0x40, 0x10, 0x20, 0x80, 0x08.
+     * 0x04 was seen once afterwards and is probably the bonnet (not confirmed).
+     */
+    public static String doorsText() {
+        byte[] b = body;
+        if (b == null) return "—";
+        int v = b[0] & 0xFF;
+        StringBuilder sb = new StringBuilder();
+        if ((v & 0x40) != 0) sb.append("คนขับ ");
+        if ((v & 0x10) != 0) sb.append("ผู้โดยสาร ");
+        if ((v & 0x20) != 0) sb.append("หลังซ้าย ");
+        if ((v & 0x80) != 0) sb.append("หลังขวา ");
+        if ((v & 0x08) != 0) sb.append("ฝาท้าย ");
+        if ((v & 0x04) != 0) sb.append("ฝากระโปรง? ");
+        return sb.length() == 0 ? "ปิดครบ" : "เปิด: " + sb.toString().trim();
+    }
 
     // ---- OBD-II values from the ELM327, indexed by mode-01 PID ----
     private static final double[] obd = new double[0x50];
