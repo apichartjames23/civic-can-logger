@@ -19,17 +19,35 @@ import java.util.zip.ZipOutputStream;
 
 public class FileUtil {
 
-    /** Zips a session folder plus the latest device report into one file next to it. */
+    /** Folder for diagnostic files (port samples, logcat dump). */
+    public static File diagDir(Context c) {
+        File d = new File(c.getExternalFilesDir(null), "diag");
+        d.mkdirs();
+        return d;
+    }
+
+    /**
+     * Zips the session folder (may be null), the diagnostic files and the device report
+     * into one file.
+     */
     public static File zipSession(Context c, File sessionDir) throws IOException {
-        File zip = new File(sessionDir.getParentFile(), sessionDir.getName() + ".zip");
+        File base = c.getExternalFilesDir(null);
+        String name = sessionDir != null ? sessionDir.getName() : "diag_" + System.currentTimeMillis();
+        File zip = new File(base, name + ".zip");
         ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(zip));
         try {
-            File[] files = sessionDir.listFiles();
-            if (files != null) {
-                for (File f : files) addFile(zos, f, sessionDir.getName() + "/" + f.getName());
+            if (sessionDir != null) {
+                File[] files = sessionDir.listFiles();
+                if (files != null) {
+                    for (File f : files) addFile(zos, f, name + "/" + f.getName());
+                }
             }
-            File report = new File(c.getExternalFilesDir(null), "device_report.txt");
-            if (report.exists()) addFile(zos, report, sessionDir.getName() + "/device_report.txt");
+            File[] diag = diagDir(c).listFiles();
+            if (diag != null) {
+                for (File f : diag) addFile(zos, f, name + "/diag/" + f.getName());
+            }
+            File report = new File(base, "device_report.txt");
+            if (report.exists()) addFile(zos, report, name + "/device_report.txt");
         } finally {
             zos.close();
         }

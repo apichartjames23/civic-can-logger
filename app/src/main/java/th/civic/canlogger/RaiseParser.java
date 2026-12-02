@@ -116,6 +116,36 @@ public class RaiseParser {
             }
             out.add(f);
         }
+        // Hex written without spaces, e.g. "2E240201 00D8" → "2E24020100D8". Kept only when the checksum matches.
+        Matcher m2 = FRAME_NO_SPACES.matcher(line);
+        while (m2.find()) {
+            String h = m2.group(1);
+            if (h.length() % 2 != 0) h = h.substring(0, h.length() - 1);
+            int n = h.length() / 2;
+            int[] b = new int[n];
+            for (int i = 0; i < n; i++) b[i] = Integer.parseInt(h.substring(i * 2, i * 2 + 2), 16);
+            int len = b[1];
+            if (n < len + 3) continue;
+            TextFrame f = new TextFrame();
+            f.type = b[0];
+            f.data = new byte[len];
+            for (int i = 0; i < len; i++) f.data[i] = (byte) b[2 + i];
+            f.ok = b[2 + len] == checksum(f.type, f.data);
+            if (!f.ok) continue;
+            f.hex = "2E " + hex(java.util.Arrays.copyOf(toBytes(b), len + 3));
+            String before = line.substring(0, m2.start());
+            f.dir = before.contains("->") ? "tx" : before.contains("<-") ? "rx" : "?";
+            out.add(f);
+        }
         return out;
+    }
+
+    private static final Pattern FRAME_NO_SPACES =
+            Pattern.compile("(?<![0-9A-Fa-f])2[Ee]([0-9A-Fa-f]{6,})(?![0-9A-Fa-f])");
+
+    private static byte[] toBytes(int[] b) {
+        byte[] r = new byte[b.length];
+        for (int i = 0; i < b.length; i++) r[i] = (byte) b[i];
+        return r;
     }
 }

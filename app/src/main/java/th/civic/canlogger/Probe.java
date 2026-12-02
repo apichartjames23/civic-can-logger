@@ -98,6 +98,8 @@ public class Probe {
         String props = exec(new String[]{"sh", "-c", "getprop | grep -i -E 'can|mcu|uart|tty|car' | head -60"}, 8000);
         sb.append(props.isEmpty() ? "(ไม่พบ)\n" : props);
 
+        sb.append('\n').append(Diag.vendorPackages());
+
         suggestedPort = holder != null ? holder : firstOpenable;
         sb.append("\nพอร์ตที่แนะนำ: ").append(suggestedPort == null ? "-" : suggestedPort).append('\n');
         return sb.toString();

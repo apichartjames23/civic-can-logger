@@ -70,6 +70,20 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnProbe).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { probe((Button) v); }
         });
+        findViewById(R.id.btnPortTest).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (LoggerState.running) {
+                    toast("หยุดบันทึกก่อน แล้วค่อยทดสอบพอร์ต");
+                    return;
+                }
+                runDiag((Button) v, "กำลังทดสอบพอร์ต… ประมาณ 15 วินาที (ระหว่างนี้ปุ่มพวงมาลัยอาจไม่ตอบสนอง)", 0);
+            }
+        });
+        findViewById(R.id.btnLogcatDump).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                runDiag((Button) v, "กำลังดึง logcat…", 1);
+            }
+        });
         findViewById(R.id.btnStart).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { start(); }
         });
@@ -133,6 +147,22 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private void runDiag(final Button btn, String waiting, final int which) {
+        btn.setEnabled(false);
+        probeText.setText(waiting);
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final String r = which == 0 ? Diag.portTest(MainActivity.this, 3000) : Diag.logcatDump(MainActivity.this);
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        probeText.setText(r + "\nกด 'ส่งไฟล์' เพื่อส่งผลนี้พร้อมไฟล์ดิบ");
+                        btn.setEnabled(true);
+                    }
+                });
+            }
+        }).start();
+    }
+
     private void start() {
         if (LoggerState.running) {
             toast("กำลังบันทึกอยู่แล้ว");
@@ -157,10 +187,6 @@ public class MainActivity extends Activity {
 
     private File zipLatest() {
         File dir = LoggerState.sessionDir;
-        if (dir == null) {
-            toast("ยังไม่มีไฟล์บันทึก");
-            return null;
-        }
         if (LoggerState.running) toast("ยังบันทึกอยู่ ไฟล์จะมีข้อมูลถึงตอนนี้");
         try {
             return FileUtil.zipSession(this, dir);

@@ -35,6 +35,28 @@
             android:text="1) ตรวจเครื่อง: root / พอร์ต / โปรเซสที่ใช้พอร์ต"
             android:textSize="16sp" />
 
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnPortTest"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_weight="1"
+                android:text="ทดสอบพอร์ต ttyS (3 วิ/พอร์ต)"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/btnLogcatDump"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_weight="1"
+                android:text="ดึง logcat ทั้งหมด"
+                android:textSize="15sp" />
+        </LinearLayout>
+
         <TextView
             android:id="@+id/probeText"
             android:layout_width="match_parent"
