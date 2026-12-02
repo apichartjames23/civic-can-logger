@@ -45,6 +45,8 @@ public class LoggerState {
 
     public static void onFrame(String dir, int type, String dataHex, long now) {
         String key = dir + " " + String.format("%02X", type);
+        // 0x7D carries several kinds of data; its first data byte says which, so list each kind on its own.
+        if (type == 0x7D && dataHex.length() >= 2) key += "." + dataHex.substring(0, 2);
         synchronized (types) {
             TypeStat s = types.get(key);
             if (s == null) {
@@ -75,7 +77,7 @@ public class LoggerState {
                 sb.append(fresh ? "● " : "  ")
                   .append(e.getKey())
                   .append(String.format("  ×%-6d ", s.count))
-                  .append(s.last)
+                  .append(s.last.length() > 50 ? s.last.substring(0, 50) + " …" : s.last)
                   .append('\n');
             }
         }

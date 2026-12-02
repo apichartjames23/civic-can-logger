@@ -40,7 +40,8 @@ public class CarState {
     public static void onFrame(String dir, int type, byte[] data) {
         long now = System.currentTimeMillis();
         countFrame(now);
-        if (!"rx".equals(dir)) return;
+        // Frames read from logcat without an arrow come in as "?": treat them as coming from the box.
+        if ("tx".equals(dir)) return;
         switch (type) {
             case 0x24:
                 byte[] old = door;
