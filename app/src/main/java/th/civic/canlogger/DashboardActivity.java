@@ -190,24 +190,35 @@ public class DashboardActivity extends Activity {
         // Fuel / trip
         StringBuilder f = new StringBuilder();
         if (CarState.driveKm >= 0) {
-            f.append(String.format(Locale.US, "รอบนี้      %6.1f km   %5.1f km/L\n", CarState.driveKm, CarState.driveKmL));
+            f.append(String.format(Locale.US, "รอบนี้?     %6.1f km   %5s km/L\n", CarState.driveKm, kmlText(CarState.driveKmL)));
         }
         if (CarState.tripAKm >= 0) {
-            f.append(String.format(Locale.US, "Trip A      %6.1f km   %5.1f km/L\n", CarState.tripAKm, CarState.tripAKmL));
+            f.append(String.format(Locale.US, "Trip A      %6.1f km   %5s km/L\n", CarState.tripAKm, kmlText(CarState.tripAKmL)));
             double[] hk = CarState.histKm, hl = CarState.histKmL;
             if (hk != null) {
                 for (int i = 0; i < hk.length; i++) {
-                    f.append(String.format(Locale.US, "ก่อนหน้า %d  %6.1f km   %5.1f km/L\n", i + 1, hk[i], hl[i]));
+                    f.append(String.format(Locale.US, "ก่อนหน้า %d  %6.1f km   %5s km/L\n", i + 1, hk[i], kmlText(hl[i])));
                 }
             }
         }
         trip.setText(f.length() == 0 ? "รอข้อมูลน้ำมัน" : f.toString().trim());
 
         byte[] bd = CarState.body;
-        body.setText(bd == null ? "ตัวรถ 0x24: —" : "ตัวรถ 0x24: " + RaiseParser.hex(bd)
-                + (((bd[0] & 0x40) != 0) ? "   ประตูเปิด?" : ""));
+        if (bd == null) {
+            body.setText("ตัวรถ: —");
+        } else {
+            String key = CarState.lastKey != null && now - CarState.lastKeyMs < 5000 ? "  ·  ปุ่ม " + CarState.lastKey : "";
+            body.setText("ไฟหน้า " + (CarState.headlights() ? "เปิด" : "ปิด")
+                    + "  ·  เข็มขัด " + (CarState.seatbelt() ? "คาด" : "ไม่คาด") + "?"
+                    + "  ·  ประตู " + (CarState.doorOpen() ? "เปิด" : "ปิด") + "?"
+                    + key + "   [24: " + RaiseParser.hex(bd) + "]");
+        }
         chart.invalidate();
         frames.setText(LoggerState.typesText(now));
+    }
+
+    private static String kmlText(double v) {
+        return v < 0 ? "—" : String.format(Locale.US, "%.1f", v);
     }
 
     private int dp(int v) {

@@ -32,6 +32,15 @@ public class CarState {
     public static volatile int turnLastOn;
     public static volatile double driveKm = -1, driveKmL = -1;
     public static volatile byte[] body;
+    public static volatile String lastKey, boxVersion;
+    public static volatile long lastKeyMs;
+
+    /** 0x24 byte 1 bit 0x04: headlights (seen on at dusk, never at noon). */
+    public static boolean headlights() { byte[] b = body; return b != null && b.length > 1 && (b[1] & 0x04) != 0; }
+    /** 0x24 byte 1 bit 0x02: likely driver seatbelt (set when a drive starts, clears at each stop). */
+    public static boolean seatbelt() { byte[] b = body; return b != null && b.length > 1 && (b[1] & 0x02) != 0; }
+    /** 0x24 byte 0 bit 0x40: likely a door open. */
+    public static boolean doorOpen() { byte[] b = body; return b != null && (b[0] & 0x40) != 0; }
 
     // ---- launch timing (standing start) ----
     public static class Launch {
@@ -84,20 +93,36 @@ public class CarState {
             if (sub == 0x05 && d.length >= 21) {
                 // 05 | trip A: 3-byte km x10, 2-byte km/L x10 | 3 history records of the same shape
                 tripAKm = be24(d, 1) / 10.0;
-                tripAKmL = be16(d, 4) / 10.0;
+                tripAKmL = kml(be16(d, 4));
                 double[] km = new double[3], kml = new double[3];
                 for (int i = 0; i < 3; i++) {
                     km[i] = be24(d, 6 + i * 5) / 10.0;
-                    kml[i] = be16(d, 9 + i * 5) / 10.0;
+                    kml[i] = kml(be16(d, 9 + i * 5));
                 }
                 histKm = km;
                 histKmL = kml;
             } else if (sub == 0x01 && d.length >= 12) {
-                driveKmL = be16(d, 2) / 10.0;
+                driveKmL = kml(be16(d, 2));
                 driveKm = le16(d, 10) / 10.0;
             }
         } else if (type == 0x24) {
             body = d;
+        } else if (type == 0x20 && d.length >= 2) {
+            // Steering wheel key: code, 1 = pressed / 0 = released
+            if ((d[1] & 0xFF) != 0) {
+                int k = d[0] & 0xFF;
+                lastKey = k == 0x01 ? "VOL +" : k == 0x02 ? "VOL −" : String.format("ปุ่ม %02X", k);
+                lastKeyMs = now;
+            }
+        } else if (type == 0x69 && d.length > 1) {
+            // Box version text, e.g. 86 "IAP-RZ-01-01-B1", 87 "HD-RZ-01-1041-B1"
+            StringBuilder sb = new StringBuilder();
+            for (int i = 1; i < d.length; i++) {
+                int c = d[i] & 0xFF;
+                if (c >= 0x20 && c < 0x7F) sb.append((char) c);
+            }
+            if ((d[0] & 0xFF) == 0x87) boxVersion = sb.toString();
+            else if (boxVersion == null) boxVersion = sb.toString();
         }
     }
 
@@ -165,6 +190,11 @@ public class CarState {
 
     private static int le16(byte[] d, int i) {
         return (d[i] & 0xFF) | ((d[i + 1] & 0xFF) << 8);
+    }
+
+    /** km/L x10, with 0xFFFF meaning "no value yet" (e.g. right after a trip reset). */
+    private static double kml(int raw) {
+        return raw == 0xFFFF ? -1 : raw / 10.0;
     }
 
     private static int be24(byte[] d, int i) {
