@@ -34,6 +34,11 @@ public class CarState {
     public static volatile byte[] body;
     public static volatile String lastKey, boxVersion;
     public static volatile long lastKeyMs;
+    public static volatile int lastKeyCode = -1;
+
+    /** Steering wheel key press (frame 0x20), delivered on the reading thread. */
+    public interface KeyListener { void onKey(int code); }
+    public static volatile KeyListener keyListener;
 
     /** 0x24 byte 1 bit 0x04: headlights (seen on at dusk, never at noon). */
     public static boolean headlights() { byte[] b = body; return b != null && b.length > 1 && (b[1] & 0x04) != 0; }
@@ -148,8 +153,11 @@ public class CarState {
             // Steering wheel key: code, 1 = pressed / 0 = released
             if ((d[1] & 0xFF) != 0) {
                 int k = d[0] & 0xFF;
-                lastKey = k == 0x01 ? "VOL +" : k == 0x02 ? "VOL −" : String.format("ปุ่ม %02X", k);
+                lastKey = keyName(k);
+                lastKeyCode = k;
                 lastKeyMs = now;
+                KeyListener l = keyListener;
+                if (l != null) l.onKey(k);
             }
         } else if (type == 0x69 && d.length > 1) {
             // Box version text, e.g. 86 "IAP-RZ-01-01-B1", 87 "HD-RZ-01-1041-B1"
@@ -230,6 +238,10 @@ public class CarState {
 
     private static int le16(byte[] d, int i) {
         return (d[i] & 0xFF) | ((d[i + 1] & 0xFF) << 8);
+    }
+
+    public static String keyName(int k) {
+        return k == 0x01 ? "VOL +" : k == 0x02 ? "VOL −" : String.format(java.util.Locale.US, "ปุ่ม %02X", k);
     }
 
     /** km/L x10, with 0xFFFF meaning "no value yet" (e.g. right after a trip reset). */

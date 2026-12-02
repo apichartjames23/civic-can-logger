@@ -4,6 +4,10 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.drawable.Drawable;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -42,7 +46,11 @@ public class DashboardActivity extends Activity {
     private LayoutInflater inflater;
 
     // shell
-    private TextView clock, chipCan, chipObd, chipRec;
+    private TextView clock, chipCan, chipObd, chipRec, chipAlert;
+    private boolean alertActive;
+    private ToneGenerator tone;
+    private MediaSession session;
+    private long lastKeyActionMs;
     private View[] pages;
     private Button[] tabs;
     private int currentTab = TAB_OVERVIEW;
@@ -85,6 +93,7 @@ public class DashboardActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_dashboard);
         inflater = LayoutInflater.from(this);
+        Alerts.load(this);
 
         bindShell();
         bindOverview();
@@ -102,6 +111,82 @@ public class DashboardActivity extends Activity {
         LoggerService.startWithSavedSettings(this);
 
         selectTab(prefs().getInt("tab", TAB_OVERVIEW));
+
+        // Steering wheel keys read from the CAN box (frame 0x20)
+        CarState.keyListener = new CarState.KeyListener() {
+            @Override public void onKey(final int code) {
+                handler.post(new Runnable() {
+                    @Override public void run() { onSteeringKey(code); }
+                });
+            }
+        };
+    }
+
+    private void openSettings() {
+        startActivity(new Intent(this, SettingsActivity.class));
+    }
+
+    // ------------------------------------------------------------ steering keys / media keys -> YouTube
+
+    private void onSteeringKey(int code) {
+        if (code == Alerts.keyNext) ytCommand(1);
+        else if (code == Alerts.keyPrev) ytCommand(-1);
+    }
+
+    /** 1 = next, -1 = previous, 0 = play/pause. */
+    private void ytCommand(int what) {
+        if (!ytLoaded) return;
+        long now = System.currentTimeMillis();
+        if (now - lastKeyActionMs < 400) return; // one press can arrive as several frames
+        lastKeyActionMs = now;
+        String js;
+        if (what > 0) {
+            js = "(function(){var p=document.getElementById('movie_player');"
+                    + "if(p&&typeof p.nextVideo==='function'){p.nextVideo();return 'api';}"
+                    + "var b=document.querySelector('.player-controls-next-button,.ytp-next-button,button[aria-label*=\"Next\"],button[aria-label*=\"ถัดไป\"]');"
+                    + "if(b){b.click();return 'btn';}"
+                    + "var v=document.querySelector('video');if(v&&v.duration){v.currentTime=v.duration-0.3;return 'end';}return 'none';})()";
+        } else if (what < 0) {
+            js = "(function(){var v=document.querySelector('video');"
+                    + "if(v&&v.currentTime>5){v.currentTime=0;return 'restart';}"
+                    + "var p=document.getElementById('movie_player');"
+                    + "if(p&&typeof p.previousVideo==='function'){p.previousVideo();return 'api';}"
+                    + "var b=document.querySelector('.player-controls-prev-button,.ytp-prev-button,button[aria-label*=\"Previous\"],button[aria-label*=\"ก่อนหน้า\"]');"
+                    + "if(b){b.click();return 'btn';}history.back();return 'back';})()";
+        } else {
+            js = "(function(){var v=document.querySelector('video');if(!v)return 'none';"
+                    + "if(v.paused){v.play();return 'play';}v.pause();return 'pause';})()";
+        }
+        yt.evaluateJavascript(js, null);
+        toast(what > 0 ? "▶▶ เพลงถัดไป" : what < 0 ? "◀◀ เพลงก่อนหน้า" : "⏯");
+    }
+
+    private void startMediaSession() {
+        if (session != null) return;
+        session = new MediaSession(this, "CivicDash");
+        session.setCallback(new MediaSession.Callback() {
+            @Override public void onSkipToNext() { ytCommand(1); }
+            @Override public void onSkipToPrevious() { ytCommand(-1); }
+            @Override public void onPlay() { ytCommand(0); }
+            @Override public void onPause() { ytCommand(0); }
+        });
+        session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
+        session.setPlaybackState(new PlaybackState.Builder()
+                .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
+                        | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+                .setState(PlaybackState.STATE_PLAYING, 0, 1f)
+                .build());
+        session.setActive(true);
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (ytLoaded) {
+            if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) { ytCommand(1); return true; }
+            if (keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS) { ytCommand(-1); return true; }
+            if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { ytCommand(0); return true; }
+        }
+        return super.onKeyDown(keyCode, event);
     }
 
     // ------------------------------------------------------------ binding
@@ -112,6 +197,11 @@ public class DashboardActivity extends Activity {
         chipCan = findViewById(R.id.chipCan);
         chipObd = findViewById(R.id.chipObd);
         chipRec = findViewById(R.id.chipRec);
+        chipAlert = findViewById(R.id.chipAlert);
+        click(R.id.btnSettings, new Runnable() { public void run() { openSettings(); } });
+        chipAlert.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { openSettings(); }
+        });
         pages = new View[]{findViewById(R.id.pageOverview), findViewById(R.id.pageDrive),
                 findViewById(R.id.pageYoutube), findViewById(R.id.pageEngine)};
         tabs = new Button[]{findViewById(R.id.tabOverview), findViewById(R.id.tabDrive),
@@ -296,6 +386,7 @@ public class DashboardActivity extends Activity {
         if (idx == TAB_YOUTUBE && !ytLoaded) {
             ytLoaded = true;
             yt.loadUrl(YT_HOME);
+            startMediaSession();
         }
         if (idx != TAB_YOUTUBE && ytFull) setYtFull(false);
         prefs().edit().putInt("tab", idx).apply();
@@ -331,6 +422,7 @@ public class DashboardActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Alerts.load(this); // settings may have changed
         handler.post(tick);
     }
 
@@ -343,6 +435,9 @@ public class DashboardActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        CarState.keyListener = null;
+        if (session != null) session.release();
+        if (tone != null) tone.release();
         yt.destroy();
         super.onDestroy();
     }
@@ -388,6 +483,7 @@ public class DashboardActivity extends Activity {
         double stft = CarState.obd(0x06), ltft = CarState.obd(0x07), load = CarState.obd(0x04);
         double map = CarState.obd(0x0B), maf = CarState.obd(0x10), timing = CarState.obd(0x0E);
         String[] health = health(speed, rpm, cool, iat, stft, ltft, volt);
+        alertChip(health);
 
         CarState.Launch last = CarState.lastLaunch, best = CarState.bestLaunch;
 
@@ -541,18 +637,32 @@ public class DashboardActivity extends Activity {
         ovFuelNote.setTextColor(warn >= 0 ? Theme.WARN : Theme.SUB);
     }
 
-    /** Returns {text, "ok"|"warn"|"none"} for the engine status pill. */
+    /** Returns {text, "ok"|"warn"|"none"} for the engine status pill, using the user's limits. */
     private static String[] health(double speed, int rpm, double cool, double iat, double stft, double ltft, double volt) {
         if (!ObdClient.connected && Double.isNaN(cool)) return new String[]{"ยังไม่มีข้อมูล OBD", "none"};
-        List<String> issues = new ArrayList<>();
-        if (cool > 105) issues.add("น้ำร้อน");
-        if (iat > 60 && speed > 30) issues.add("อากาศเข้าร้อน");
-        if (Math.abs(ltft) > 10 || Math.abs(stft) > 15) issues.add("fuel trim");
-        if (rpm > 400 && (volt < 12.4 || volt > 15.0)) issues.add("ไฟชาร์จ");
+        List<String> issues = Alerts.check(speed, rpm, cool, iat, stft, ltft, volt);
         if (issues.isEmpty()) return new String[]{"ปกติทั้งหมด", "ok"};
         StringBuilder sb = new StringBuilder("ตรวจสอบ: ");
         for (int i = 0; i < issues.size(); i++) sb.append(i > 0 ? ", " : "").append(issues.get(i));
         return new String[]{sb.toString(), "warn"};
+    }
+
+    /** Top-bar alert chip and a beep when an alert starts. */
+    private void alertChip(String[] h) {
+        boolean warn = "warn".equals(h[1]);
+        chipAlert.setVisibility(warn ? View.VISIBLE : View.GONE);
+        if (warn) {
+            chipAlert.setText("⚠ " + h[0].replace("ตรวจสอบ: ", ""));
+            Drawable bg = chipAlert.getBackground();
+            if (bg != null) bg.mutate().setTint(Theme.WARN);
+        }
+        if (warn && !alertActive && Alerts.beep) {
+            try {
+                if (tone == null) tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90);
+                tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 500);
+            } catch (RuntimeException ignored) { }
+        }
+        alertActive = warn;
     }
 
     private void pill(TextView t, String[] h) {

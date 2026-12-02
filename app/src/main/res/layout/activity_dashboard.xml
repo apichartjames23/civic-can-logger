@@ -35,6 +35,21 @@
             android:textSize="14sp" />
 
         <TextView
+            android:id="@+id/chipAlert"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/pill"
+            android:paddingLeft="12dp"
+            android:paddingTop="5dp"
+            android:paddingRight="12dp"
+            android:paddingBottom="5dp"
+            android:textColor="#0A0C0F"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/chipCan"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -73,6 +88,16 @@
             android:paddingBottom="5dp"
             android:text="● REC"
             android:textColor="#F87171"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btnSettings"
+            style="@style/Tool"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginStart="8dp"
+            android:contentDescription="ตั้งค่า"
+            android:text="⚙ ตั้งค่า"
             android:textSize="13sp" />
     </LinearLayout>
 
