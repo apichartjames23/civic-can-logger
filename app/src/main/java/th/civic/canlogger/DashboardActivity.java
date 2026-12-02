@@ -15,6 +15,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -26,13 +27,14 @@ import java.util.Locale;
 public class DashboardActivity extends Activity {
 
     private static final String YT_HOME = "https://m.youtube.com/";
-    private static final int ON = 0xFFFFB547;
-    private static final int OFF = 0xFF232A32;
+    private static final int TURN_ON = 0xFF3DDC97;
+    private static final int TURN_OFF = 0xFF232A32;
 
     private WebView yt;
-    private TextView clock, status, speed, speedNote, doorRaw, fuel, frames;
+    private TextView clock, status, speed, rpmText, turnL, turnR, launch, trip, body, frames;
+    private ProgressBar rpmBar;
+    private View chart;
     private Button btnRec;
-    private final TextView[] bits = new TextView[16];
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final SimpleDateFormat hhmm = new SimpleDateFormat("HH:mm", Locale.US);
 
@@ -51,14 +53,16 @@ public class DashboardActivity extends Activity {
         clock = findViewById(R.id.clock);
         status = findViewById(R.id.status);
         speed = findViewById(R.id.speed);
-        speedNote = findViewById(R.id.speedNote);
-        doorRaw = findViewById(R.id.doorRaw);
-        fuel = findViewById(R.id.fuel);
+        rpmText = findViewById(R.id.rpm);
+        rpmBar = findViewById(R.id.rpmBar);
+        turnL = findViewById(R.id.turnL);
+        turnR = findViewById(R.id.turnR);
+        launch = findViewById(R.id.launch);
+        trip = findViewById(R.id.trip);
+        body = findViewById(R.id.body);
         frames = findViewById(R.id.frames);
         btnRec = findViewById(R.id.btnRec);
-
-        buildBitChips((LinearLayout) findViewById(R.id.doorBits0), 0);
-        buildBitChips((LinearLayout) findViewById(R.id.doorBits1), 8);
+        chart = findViewById(R.id.chart);
         setupYouTube(savedInstanceState);
 
         findViewById(R.id.btnPin).setOnClickListener(new View.OnClickListener() {
@@ -86,23 +90,6 @@ public class DashboardActivity extends Activity {
         }
         // Record automatically whenever the dashboard is opened.
         LoggerService.startWithSavedSettings(this);
-    }
-
-    private void buildBitChips(LinearLayout row, int startBit) {
-        for (int i = 0; i < 8; i++) {
-            int bit = startBit + i;
-            TextView t = new TextView(this);
-            t.setText((bit < 8 ? "B0." : "B1.") + (7 - i));
-            t.setTextSize(11);
-            t.setTextColor(0xFFE6E9EE);
-            t.setGravity(Gravity.CENTER);
-            t.setBackgroundResource(R.drawable.chip);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(28), 1f);
-            lp.setMarginEnd(dp(3));
-            row.addView(t, lp);
-            // chips are shown MSB first: index startBit + i holds byte (bit/8), bit (7 - i)
-            bits[bit] = t;
-        }
     }
 
     private void setupYouTube(Bundle saved) {
@@ -176,41 +163,50 @@ public class DashboardActivity extends Activity {
         status.setTextColor(live ? 0xFF3DDC97 : 0xFF9AA4B2);
         btnRec.setText(LoggerState.running ? "หยุดบันทึก" : "เริ่มบันทึก ●");
 
-        // Speed (not decoded yet)
-        int v = CarState.speedKmh;
-        speed.setText(v < 0 ? "—" : String.valueOf(v));
-        speedNote.setText(v < 0 ? "km/h · รอถอดรหัสเฟรมความเร็ว" : "km/h");
+        // Speed and rpm (confirmed)
+        double v = CarState.speedKmh;
+        speed.setText(v < 0 ? "—" : String.valueOf(Math.round(v)));
+        int r = CarState.rpm;
+        rpmText.setText(r < 0 ? "— rpm" : String.format(Locale.US, "%,d rpm", r));
+        rpmBar.setProgress(Math.max(r, 0));
 
-        // Door bits
-        byte[] d = CarState.door;
-        if (d == null) {
-            doorRaw.setText("ยังไม่ได้รับ");
+        // Turn signals: bit 0x10 / 0x08 (which side is which still to confirm)
+        boolean blinking = now - CarState.turnSeenMs < 900;
+        turnL.setTextColor(blinking && (CarState.turnLastOn & 0x10) != 0 ? TURN_ON : TURN_OFF);
+        turnR.setTextColor(blinking && (CarState.turnLastOn & 0x08) != 0 ? TURN_ON : TURN_OFF);
+
+        // Launch timing
+        CarState.Launch last = CarState.lastLaunch, best = CarState.bestLaunch;
+        if (last == null) {
+            launch.setText("รอออกตัวจากหยุดนิ่ง\n(จับ 0-20 / 0-40 / 0-60 km/h)");
         } else {
-            for (int i = 0; i < 16; i++) {
-                int byteIdx = i / 8;
-                int bitIdx = 7 - (i % 8);
-                boolean on = byteIdx < d.length && ((d[byteIdx] >> bitIdx) & 1) == 1;
-                bits[i].getBackground().mutate().setTint(on ? ON : OFF);
-                bits[i].setTextColor(on ? 0xFF0B0D10 : 0xFFE6E9EE);
-            }
-            boolean fresh = now - CarState.doorChangedMs < 2000;
-            doorRaw.setText((fresh ? "● " : "") + "ข้อมูล: " + RaiseParser.hex(d));
+            launch.setText(String.format(Locale.US,
+                    "         ล่าสุด   ดีสุด\n0-20   %6s  %6s\n0-40   %6s  %6s\n0-60   %6s  %6s\nรอบสูงสุด %,d rpm",
+                    CarState.fmt(last.t20), CarState.fmt(best.t20),
+                    CarState.fmt(last.t40), CarState.fmt(best.t40),
+                    CarState.fmt(last.t60), CarState.fmt(best.t60), last.maxRpm));
         }
 
-        // Fuel history (hypothesis)
-        double[] dist = CarState.fuelDistKm;
-        double[] eco = CarState.fuelKmL;
-        if (dist == null || eco == null) {
-            fuel.setText(CarState.fuelRaw == null ? "ยังไม่ได้รับ" : "ข้อมูล: " + CarState.fuelRaw);
-        } else {
-            StringBuilder f = new StringBuilder();
-            for (int i = 0; i < dist.length; i++) {
-                f.append(String.format(Locale.US, "#%d  %8.1f km   %5.1f km/L\n", i + 1, dist[i], eco[i]));
-            }
-            f.append("ข้อมูล: ").append(CarState.fuelRaw);
-            fuel.setText(f.toString());
+        // Fuel / trip
+        StringBuilder f = new StringBuilder();
+        if (CarState.driveKm >= 0) {
+            f.append(String.format(Locale.US, "รอบนี้      %6.1f km   %5.1f km/L\n", CarState.driveKm, CarState.driveKmL));
         }
+        if (CarState.tripAKm >= 0) {
+            f.append(String.format(Locale.US, "Trip A      %6.1f km   %5.1f km/L\n", CarState.tripAKm, CarState.tripAKmL));
+            double[] hk = CarState.histKm, hl = CarState.histKmL;
+            if (hk != null) {
+                for (int i = 0; i < hk.length; i++) {
+                    f.append(String.format(Locale.US, "ก่อนหน้า %d  %6.1f km   %5.1f km/L\n", i + 1, hk[i], hl[i]));
+                }
+            }
+        }
+        trip.setText(f.length() == 0 ? "รอข้อมูลน้ำมัน" : f.toString().trim());
 
+        byte[] bd = CarState.body;
+        body.setText(bd == null ? "ตัวรถ 0x24: —" : "ตัวรถ 0x24: " + RaiseParser.hex(bd)
+                + (((bd[0] & 0x40) != 0) ? "   ประตูเปิด?" : ""));
+        chart.invalidate();
         frames.setText(LoggerState.typesText(now));
     }
 
