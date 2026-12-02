@@ -1,70 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Full-width car data. YouTube was removed for now (see git history, v0.7, to bring it back). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#0B0D10"
-    android:orientation="horizontal">
+    android:orientation="horizontal"
+    android:padding="10dp">
 
-    <!-- Left half: YouTube -->
+    <!-- Left column: driving -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"
-        android:orientation="vertical"
-        android:padding="8dp">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/ytBack"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:minWidth="72dp"
-                android:text="◀ กลับ"
-                android:textSize="15sp" />
-
-            <Button
-                android:id="@+id/ytHome"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:minWidth="72dp"
-                android:text="หน้าแรก"
-                android:textSize="15sp" />
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center_vertical|end"
-                android:paddingEnd="8dp"
-                android:text="YouTube"
-                android:textColor="#6B7480"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <WebView
-            android:id="@+id/youtube"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginTop="6dp"
-            android:layout_weight="1" />
-    </LinearLayout>
-
-    <View
-        android:layout_width="1dp"
-        android:layout_height="match_parent"
-        android:background="#232A32" />
-
-    <!-- Right half: car data -->
-    <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1"
-        android:orientation="vertical"
-        android:padding="10dp">
+        android:orientation="vertical">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -205,8 +153,9 @@
         <!-- Chart -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="120dp"
+            android:layout_height="0dp"
             android:layout_marginTop="8dp"
+            android:layout_weight="1"
             android:background="@drawable/card"
             android:orientation="vertical"
             android:padding="8dp">
@@ -216,12 +165,21 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
         </LinearLayout>
+    </LinearLayout>
+
+    <!-- Right column: fuel, engine, raw frames -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="10dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
 
         <!-- Fuel / trip -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="0dp"
             android:background="@drawable/card"
             android:orientation="vertical"
             android:padding="10dp">

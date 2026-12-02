@@ -8,11 +8,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
-import android.webkit.CookieManager;
-import android.webkit.WebChromeClient;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -23,14 +18,12 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** Split screen: YouTube on the left, car data on the right. Logging runs in the background. */
+/** Full-screen car data. Logging and the OBD reader run in the background. */
 public class DashboardActivity extends Activity {
 
-    private static final String YT_HOME = "https://m.youtube.com/";
     private static final int TURN_ON = 0xFF3DDC97;
     private static final int TURN_OFF = 0xFF232A32;
 
-    private WebView yt;
     private TextView clock, status, speed, rpmText, turnL, turnR, launch, trip, body, frames, obd;
     private ProgressBar rpmBar;
     private View chart;
@@ -64,7 +57,6 @@ public class DashboardActivity extends Activity {
         obd = findViewById(R.id.obd);
         btnRec = findViewById(R.id.btnRec);
         chart = findViewById(R.id.chart);
-        setupYouTube(savedInstanceState);
 
         findViewById(R.id.btnPin).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -97,40 +89,6 @@ public class DashboardActivity extends Activity {
         LoggerService.startWithSavedSettings(this);
     }
 
-    private void setupYouTube(Bundle saved) {
-        yt = findViewById(R.id.youtube);
-        WebSettings s = yt.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setMediaPlaybackRequiresUserGesture(false);
-        s.setLoadWithOverviewMode(true);
-        s.setUseWideViewPort(true);
-        CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(yt, true);
-        yt.setWebViewClient(new WebViewClient());
-        yt.setWebChromeClient(new WebChromeClient());
-        if (saved == null || yt.restoreState(saved) == null) yt.loadUrl(YT_HOME);
-
-        findViewById(R.id.ytBack).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { if (yt.canGoBack()) yt.goBack(); }
-        });
-        findViewById(R.id.ytHome).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { yt.loadUrl(YT_HOME); }
-        });
-    }
-
-    @Override
-    protected void onSaveInstanceState(Bundle out) {
-        super.onSaveInstanceState(out);
-        yt.saveState(out);
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (yt.canGoBack()) yt.goBack();
-        else super.onBackPressed();
-    }
-
     @Override
     protected void onResume() {
         super.onResume();
@@ -139,15 +97,8 @@ public class DashboardActivity extends Activity {
 
     @Override
     protected void onPause() {
-        // The WebView is deliberately not paused, so the video keeps playing.
         handler.removeCallbacks(tick);
         super.onPause();
-    }
-
-    @Override
-    protected void onDestroy() {
-        yt.destroy();
-        super.onDestroy();
     }
 
     private void refresh() {
