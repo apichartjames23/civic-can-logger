@@ -236,6 +236,25 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
+        <!-- OBD-II (ELM327) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/card"
+            android:orientation="vertical"
+            android:padding="10dp">
+
+            <TextView
+                android:id="@+id/obd"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:text="OBD: ยังไม่เริ่ม"
+                android:textColor="#C9D1DB"
+                android:textSize="13sp" />
+        </LinearLayout>
+
         <!-- Live frames, for decoding -->
         <LinearLayout
             android:layout_width="match_parent"

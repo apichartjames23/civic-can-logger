@@ -31,7 +31,7 @@ public class DashboardActivity extends Activity {
     private static final int TURN_OFF = 0xFF232A32;
 
     private WebView yt;
-    private TextView clock, status, speed, rpmText, turnL, turnR, launch, trip, body, frames;
+    private TextView clock, status, speed, rpmText, turnL, turnR, launch, trip, body, frames, obd;
     private ProgressBar rpmBar;
     private View chart;
     private Button btnRec;
@@ -61,6 +61,7 @@ public class DashboardActivity extends Activity {
         trip = findViewById(R.id.trip);
         body = findViewById(R.id.body);
         frames = findViewById(R.id.frames);
+        obd = findViewById(R.id.obd);
         btnRec = findViewById(R.id.btnRec);
         chart = findViewById(R.id.chart);
         setupYouTube(savedInstanceState);
@@ -86,8 +87,12 @@ public class DashboardActivity extends Activity {
         });
 
         if (Build.VERSION.SDK_INT >= 33) {
-            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS",
+                    "android.permission.BLUETOOTH_CONNECT"}, 1);
+        } else if (Build.VERSION.SDK_INT >= 31) {
+            requestPermissions(new String[]{"android.permission.BLUETOOTH_CONNECT"}, 1);
         }
+        ObdClient.start(this);
         // Record automatically whenever the dashboard is opened.
         LoggerService.startWithSavedSettings(this);
     }
@@ -181,10 +186,11 @@ public class DashboardActivity extends Activity {
             launch.setText("รอออกตัวจากหยุดนิ่ง\n(จับ 0-20 / 0-40 / 0-60 km/h)");
         } else {
             launch.setText(String.format(Locale.US,
-                    "         ล่าสุด   ดีสุด\n0-20   %6s  %6s\n0-40   %6s  %6s\n0-60   %6s  %6s\nรอบสูงสุด %,d rpm",
+                    "         ล่าสุด   ดีสุด\n0-20   %6s  %6s\n0-40   %6s  %6s\n0-60   %6s  %6s\nรอบสูงสุด %,d rpm\nคันเร่งสูงสุด %s",
                     CarState.fmt(last.t20), CarState.fmt(best.t20),
                     CarState.fmt(last.t40), CarState.fmt(best.t40),
-                    CarState.fmt(last.t60), CarState.fmt(best.t60), last.maxRpm));
+                    CarState.fmt(last.t60), CarState.fmt(best.t60), last.maxRpm,
+                    last.maxThrottle < 0 ? "— (ต้องมี OBD)" : Math.round(last.maxThrottle) + "%"));
         }
 
         // Fuel / trip
@@ -213,8 +219,27 @@ public class DashboardActivity extends Activity {
                     + "  ·  ประตู " + (CarState.doorOpen() ? "เปิด" : "ปิด") + "?"
                     + key + "   [24: " + RaiseParser.hex(bd) + "]");
         }
+        obd.setText(obdText());
         chart.invalidate();
         frames.setText(LoggerState.typesText(now));
+    }
+
+    private static String obdText() {
+        StringBuilder sb = new StringBuilder(ObdClient.status);
+        if (ObdClient.connected) sb.append("  ·  ").append(ObdClient.readsPerSec).append(" ค่า/วิ");
+        sb.append('\n')
+          .append(String.format(Locale.US, "คันเร่ง %5s   ภาระ %5s   น้ำ %5s\n",
+                  v(0x11, "%.0f%%"), v(0x04, "%.0f%%"), v(0x05, "%.0f°C")))
+          .append(String.format(Locale.US, "อากาศเข้า %4s   STFT %6s   LTFT %6s\n",
+                  v(0x0F, "%.0f°C"), v(0x06, "%+.1f%%"), v(0x07, "%+.1f%%")))
+          .append(String.format(Locale.US, "MAP %7s   MAF %9s   จุดระเบิด %5s   แบต %6s",
+                  v(0x0B, "%.0fkPa"), v(0x10, "%.1fg/s"), v(0x0E, "%.0f°"), v(0x42, "%.1fV")));
+        return sb.toString();
+    }
+
+    private static String v(int pid, String fmt) {
+        double x = CarState.obd(pid);
+        return Double.isNaN(x) ? "—" : String.format(Locale.US, fmt, x);
     }
 
     private static String kmlText(double v) {

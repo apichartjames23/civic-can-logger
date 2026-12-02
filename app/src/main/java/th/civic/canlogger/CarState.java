@@ -42,9 +42,26 @@ public class CarState {
     /** 0x24 byte 0 bit 0x40: likely a door open. */
     public static boolean doorOpen() { byte[] b = body; return b != null && (b[0] & 0x40) != 0; }
 
+    // ---- OBD-II values from the ELM327, indexed by mode-01 PID ----
+    private static final double[] obd = new double[0x50];
+    private static final long[] obdT = new long[0x50];
+
+    public static void onObd(int pid, double v, long now) {
+        if (pid < 0 || pid >= obd.length) return;
+        obd[pid] = v;
+        obdT[pid] = now;
+    }
+
+    /** Latest value of a PID, or NaN when not received in the last 10 s. */
+    public static double obd(int pid) {
+        if (pid < 0 || pid >= obd.length) return Double.NaN;
+        return System.currentTimeMillis() - obdT[pid] < 10000 ? obd[pid] : Double.NaN;
+    }
+
     // ---- launch timing (standing start) ----
     public static class Launch {
         public double t20 = -1, t40 = -1, t60 = -1;
+        public double maxThrottle = -1;
         public int maxRpm;
         public long at;
     }
@@ -149,6 +166,7 @@ public class CarState {
         if (current != null) {
             double t = (now - launchStart) / 1000.0;
             current.maxRpm = Math.max(current.maxRpm, rpm);
+            if (now - obdT[0x11] < 2000) current.maxThrottle = Math.max(current.maxThrottle, obd[0x11]);
             if (current.t20 < 0 && v >= 20) current.t20 = t;
             if (current.t40 < 0 && v >= 40) current.t40 = t;
             if (current.t60 < 0 && v >= 60) {

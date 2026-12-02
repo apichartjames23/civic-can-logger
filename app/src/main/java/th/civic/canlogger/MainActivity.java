@@ -25,7 +25,9 @@ public class MainActivity extends Activity {
 
     private static final Pattern PORT_OK = Pattern.compile("^/dev/[A-Za-z0-9_]+$");
 
-    private TextView probeText, stats, types, recent;
+    private TextView probeText, stats, types, recent, obdStatus;
+    private Spinner obdDevice;
+    private String[] obdList = new String[0];
     private Spinner mode;
     private EditText port, baud;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -70,6 +72,22 @@ public class MainActivity extends Activity {
         findViewById(R.id.btnProbe).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { probe((Button) v); }
         });
+        obdStatus = findViewById(R.id.obdStatus);
+        obdDevice = findViewById(R.id.obdDevice);
+        loadObdDevices();
+        findViewById(R.id.btnObd).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                int i = obdDevice.getSelectedItemPosition();
+                if (i < 0 || i >= obdList.length) {
+                    toast("ไม่มีอุปกรณ์ที่จับคู่ไว้");
+                    return;
+                }
+                String mac = obdList[i].substring(obdList[i].lastIndexOf('|') + 1).trim();
+                getSharedPreferences("cfg", MODE_PRIVATE).edit().putString("obd_mac", mac).apply();
+                ObdClient.restart(MainActivity.this);
+                toast("กำลังเชื่อมต่อ " + obdList[i]);
+            }
+        });
         findViewById(R.id.btnPortTest).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (LoggerState.running) {
@@ -107,6 +125,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        loadObdDevices();
         handler.post(tick);
     }
 
@@ -145,6 +164,18 @@ public class MainActivity extends Activity {
                 });
             }
         }).start();
+    }
+
+    private void loadObdDevices() {
+        obdList = ObdClient.bondedList();
+        String[] shown = obdList.length == 0 ? new String[]{"(ยังไม่มีอุปกรณ์ที่จับคู่)"} : obdList;
+        ArrayAdapter<String> a = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, shown);
+        a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        obdDevice.setAdapter(a);
+        String mac = getSharedPreferences("cfg", MODE_PRIVATE).getString("obd_mac", null);
+        for (int i = 0; i < obdList.length; i++) {
+            if (mac != null && obdList[i].endsWith(mac)) obdDevice.setSelection(i);
+        }
     }
 
     private void runDiag(final Button btn, String waiting, final int which) {
@@ -237,6 +268,7 @@ public class MainActivity extends Activity {
               .append(" · หมุด ").append(LoggerState.marks.get());
         }
         stats.setText(sb.toString());
+        obdStatus.setText(ObdClient.status + (ObdClient.connected ? " · " + ObdClient.readsPerSec + " ค่า/วิ" : ""));
         types.setText(LoggerState.typesText(now));
         recent.setText(LoggerState.recentText());
     }

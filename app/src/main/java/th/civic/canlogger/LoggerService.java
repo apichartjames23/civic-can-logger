@@ -101,6 +101,13 @@ public class LoggerService extends Service {
         c.startForegroundService(i);
     }
 
+    /** Writes one OBD reading to the CSV (source "obd", type = PID, note = decoded value). */
+    public static void logObd(int pid, String rawHex, double value) {
+        LoggerService s = instance;
+        if (s == null || !LoggerState.running) return;
+        s.writeRow("obd", "obd", pid, rawHex, "1", String.format(Locale.US, "%.2f", value));
+    }
+
     /** Writes a marker row; called from the screen's "ปักหมุด" button. */
     public static boolean mark(String note) {
         LoggerService s = instance;
