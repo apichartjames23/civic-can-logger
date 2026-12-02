@@ -45,7 +45,7 @@ public class CarState {
     /**
      * Open doors from 0x24 byte 0, mapped from the 19:57 door test (opened in order
      * driver, front passenger, rear left, rear right, boot): 0x40, 0x10, 0x20, 0x80, 0x08.
-     * 0x04 was seen once afterwards and is probably the bonnet (not confirmed).
+     * 0x04 = bonnet (confirmed by the user).
      */
     public static String doorsText() {
         byte[] b = body;
@@ -57,7 +57,7 @@ public class CarState {
         if ((v & 0x20) != 0) sb.append("หลังซ้าย ");
         if ((v & 0x80) != 0) sb.append("หลังขวา ");
         if ((v & 0x08) != 0) sb.append("ฝาท้าย ");
-        if ((v & 0x04) != 0) sb.append("ฝากระโปรง? ");
+        if ((v & 0x04) != 0) sb.append("ฝากระโปรงหน้า ");
         return sb.length() == 0 ? "ปิดครบ" : "เปิด: " + sb.toString().trim();
     }
 
