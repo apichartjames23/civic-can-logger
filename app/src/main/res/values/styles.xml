@@ -8,8 +8,8 @@
         <item name="android:background">@drawable/tile</item>
         <item name="android:paddingLeft">10dp</item>
         <item name="android:paddingRight">10dp</item>
-        <item name="android:paddingTop">6dp</item>
-        <item name="android:paddingBottom">6dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
         <item name="android:orientation">vertical</item>
         <item name="android:gravity">center_vertical</item>
     </style>

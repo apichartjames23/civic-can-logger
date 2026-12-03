@@ -148,6 +148,7 @@ public class ObdClient {
     // ---- polling strategy, picked at connect time ----
     /** 2 = several PIDs per request (CAN), 1 = one PID with "expect 1 reply" suffix, 0 = plain one PID. */
     public static volatile int mode;
+    public static volatile boolean engineOnly;
     private static final boolean[] supported = new boolean[0x61];
     private static final int[] fails = new int[0x61];
     private static final long[] skipUntil = new long[0x61];
@@ -170,6 +171,28 @@ public class ObdClient {
         if (r.contains("UNABLE") || r.contains("ERROR") || r.contains("NO DATA")) {
             throw new IOException("ELM327 คุยกับรถไม่ได้ (" + r.trim() + ") · ติดเครื่องหรือยัง?");
         }
+        // Talk to the engine ECU only (7E0 -> 7E8). Broadcast requests also get answers from other
+        // modules (e.g. the gearbox) and two multi-frame replies then mix together.
+        engineOnly = false;
+        String sh = cmd(in, out, "ATSH7E0", 2000);
+        if (!sh.contains("?")) {
+            String t = cmd(in, out, "0100", 5000);
+            if (t.contains("41") && !t.contains("NO DATA")) {
+                String cra = cmd(in, out, "ATCRA7E8", 2000);
+                String t2 = cra.contains("?") ? "" : cmd(in, out, "0100", 5000);
+                if (t2.contains("41") && !t2.contains("NO DATA")) {
+                    engineOnly = true;
+                    r = t2;
+                } else {
+                    cmd(in, out, "ATAR", 2000);
+                    engineOnly = true; // header still points at the engine ECU
+                    r = t;
+                }
+            } else {
+                cmd(in, out, "ATSH7DF", 2000); // back to broadcast
+            }
+        }
+
         for (int p = 0; p < supported.length; p++) {
             supported[p] = true;
             fails[p] = 0;
@@ -185,7 +208,8 @@ public class ObdClient {
         mode = 0;
         if (probe.length >= 2 && request(in, out, probe, 2) >= 2) mode = 2;
         else if (request(in, out, new int[]{probe.length > 0 ? probe[0] : 0x11}, 1) >= 1) mode = 1;
-        status = "OBD ● เชื่อมต่อแล้ว · โหมด " + (mode == 2 ? "หลายค่าต่อคำสั่ง" : mode == 1 ? "เร็ว" : "ปกติ");
+        status = "OBD ● เชื่อมต่อแล้ว · โหมด " + (mode == 2 ? "หลายค่าต่อคำสั่ง" : mode == 1 ? "เร็ว" : "ปกติ")
+                + (engineOnly ? " · ECU เครื่องยนต์" : "");
     }
 
     private static void readBitmap(String r, int base) {
@@ -275,7 +299,12 @@ public class ObdClient {
             String l = line.replaceAll("[\\s>]", "");
             if (l.isEmpty()) continue;
             if (!multi && hex.length() == 0 && l.matches("[0-9A-F]{3}")) { total = Integer.parseInt(l, 16); continue; }
-            if (l.matches("[0-9A-F]:[0-9A-F]+")) { multi = true; hex.append(l.substring(2)); continue; }
+            if (l.matches("[0-9A-F]:[0-9A-F]+")) {
+                if (l.charAt(0) == '0' && hex.length() > 0) break; // frame 0 again = a second module answering
+                multi = true;
+                hex.append(l.substring(2));
+                continue;
+            }
             if (l.matches("[0-9A-F]+")) {
                 if (hex.length() == 0) hex.append(l);
                 else if (!multi) break; // a second ECU answering: keep the first answer only
@@ -301,13 +330,29 @@ public class ObdClient {
             }
             pos += 2 + n * 2;
             double v = decode(pid, b);
-            if (Double.isNaN(v)) continue;
+            if (Double.isNaN(v) || !plausible(pid, v)) continue;
             if (pid < lastSeen.length) lastSeen[pid] = now;
             CarState.onObd(pid, v, now);
             LoggerService.logObd(pid, raw.toString(), v);
             got++;
         }
         return got;
+    }
+
+    /** Rejects values no running engine can have (e.g. 0.34 V from a mixed-up reply). */
+    static boolean plausible(int pid, double v) {
+        switch (pid) {
+            case 0x04: case 0x11: return v >= 0 && v <= 100;
+            case 0x05: return v >= -40 && v <= 140;
+            case 0x0F: return v >= -40 && v <= 120;
+            case 0x06: case 0x07: return v >= -50 && v <= 50;
+            case 0x0B: return v >= 10 && v <= 255;
+            case 0x0C: return v >= 0 && v <= 9000;
+            case 0x0E: return v >= -30 && v <= 60;
+            case 0x10: return v >= 0 && v <= 300;
+            case 0x42: return v >= 8 && v <= 17;
+            default: return true;
+        }
     }
 
     static double decode(int pid, int[] b) {

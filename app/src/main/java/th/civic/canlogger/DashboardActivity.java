@@ -249,7 +249,7 @@ public class DashboardActivity extends Activity {
                 new String[]{"0–20", "0–40", "0–60"}, 20, false);
         ovEngine = grid((LinearLayout) findViewById(R.id.ovEngineGrid), 2,
                 new String[]{"คันเร่ง", "ภาระเครื่อง", "น้ำหล่อเย็น", "อากาศเข้า",
-                        "Fuel trim สั้น / ยาว", "แบตเตอรี่", "MAP · MAF", "จุดระเบิด"}, 20, true);
+                        "Fuel trim สั้น / ยาว", "แบตเตอรี่", "MAP · MAF", "จุดระเบิด"}, 18, true);
     }
 
     private void bindDrive() {
@@ -354,6 +354,8 @@ public class DashboardActivity extends Activity {
                 ((TextView) tile.findViewById(R.id.tileLabel)).setText(labels[i]);
                 TextView v = tile.findViewById(R.id.tileValue);
                 v.setTextSize(valueSp);
+                // Shrink the number to fit the tile (head-unit screens are small)
+                v.setAutoSizeTextTypeUniformWithConfiguration(9, Math.round(valueSp), 1, android.util.TypedValue.COMPLEX_UNIT_SP);
                 out[i] = v;
             }
         }
@@ -637,10 +639,24 @@ public class DashboardActivity extends Activity {
         ovFuelNote.setTextColor(warn >= 0 ? Theme.WARN : Theme.SUB);
     }
 
+    /** When each alert kind was first seen in a row; an alert shows only after 5 s, so one bad reading does not alarm. */
+    private final java.util.HashMap<String, Long> alertSince = new java.util.HashMap<>();
+
     /** Returns {text, "ok"|"warn"|"none"} for the engine status pill, using the user's limits. */
-    private static String[] health(double speed, int rpm, double cool, double iat, double stft, double ltft, double volt) {
+    private String[] health(double speed, int rpm, double cool, double iat, double stft, double ltft, double volt) {
         if (!ObdClient.connected && Double.isNaN(cool)) return new String[]{"ยังไม่มีข้อมูล OBD", "none"};
-        List<String> issues = Alerts.check(speed, rpm, cool, iat, stft, ltft, volt);
+        long now = System.currentTimeMillis();
+        List<String> raw = Alerts.check(speed, rpm, cool, iat, stft, ltft, volt);
+        java.util.HashSet<String> kinds = new java.util.HashSet<>();
+        List<String> issues = new ArrayList<>();
+        for (String t : raw) {
+            String kind = t.split(" ")[0];
+            kinds.add(kind);
+            Long since = alertSince.get(kind);
+            if (since == null) alertSince.put(kind, now);
+            else if (now - since >= 5000) issues.add(t);
+        }
+        alertSince.keySet().retainAll(kinds);
         if (issues.isEmpty()) return new String[]{"ปกติทั้งหมด", "ok"};
         StringBuilder sb = new StringBuilder("ตรวจสอบ: ");
         for (int i = 0; i < issues.size(); i++) sb.append(i > 0 ? ", " : "").append(issues.get(i));
