@@ -244,7 +244,7 @@ public class DashboardActivity extends Activity {
         ovChart = findViewById(R.id.ovChart);
         ovFuelBars = findViewById(R.id.ovFuelBars);
         ovBodyRows = rows((LinearLayout) findViewById(R.id.ovBody),
-                new String[]{"ไฟหน้า", "เข็มขัดคนขับ", "ฝาท้าย / ฝากระโปรง", "ปุ่มล่าสุด"}, 14);
+                new String[]{"ไฟหน้า", "เข็มขัดคนขับ", "ฝาท้าย/ฝากระโปรง"}, 13);
         ovLaunch = grid((LinearLayout) findViewById(R.id.ovLaunchTiles), 3,
                 new String[]{"0–20", "0–40", "0–60"}, 20, false);
         ovEngine = grid((LinearLayout) findViewById(R.id.ovEngineGrid), 2,
@@ -502,7 +502,6 @@ public class DashboardActivity extends Activity {
             boolean bootOrBonnet = doorBits > 0 && (doorBits & 0x0C) != 0;
             ovBodyRows[2].setText(body == null ? "—" : bootOrBonnet ? "เปิด" : "ปิด");
             ovBodyRows[2].setTextColor(bootOrBonnet ? Theme.WARN : Theme.TEXT);
-            ovBodyRows[3].setText(CarState.lastKey == null ? "—" : CarState.lastKey);
 
             if (last == null) {
                 for (TextView t : ovLaunch) t.setText("—");
@@ -577,7 +576,8 @@ public class DashboardActivity extends Activity {
         // ---- engine
         if (currentTab == TAB_ENGINE) {
             pill(enStatus, health);
-            enObd.setText(ObdClient.status + (ObdClient.connected ? " · " + ObdClient.readsPerSec + " ค่า/วิ" : ""));
+            enObd.setText(ObdClient.status + (ObdClient.connected ? " · " + ObdClient.readsPerSec + " ค่า/วิ"
+                    + (ObdClient.mode == 2 ? " · หลายค่าต่อคำสั่ง" : ObdClient.mode == 1 ? " · โหมดเร็ว" : "") : ""));
             enGrid[0].setText(fmt(thr, "%.0f%%"));
             enGrid[1].setText(fmt(load, "%.0f%%"));
             enGrid[2].setText(fmt(cool, "%.0f°C"));

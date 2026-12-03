@@ -11,7 +11,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -37,7 +36,6 @@ public class ObdClient {
     private static Thread thread;
     private static volatile boolean stopFlag;
     private static volatile BluetoothSocket socket;
-    private static final Set<Integer> unsupported = new HashSet<>();
 
     public static synchronized void start(Context c) {
         if (thread != null && thread.isAlive()) return;
@@ -147,28 +145,88 @@ public class ObdClient {
         throw last != null ? new IOException("เชื่อมต่อไม่ได้ (" + last.getMessage() + ")") : new IOException("หยุดแล้ว");
     }
 
+    // ---- polling strategy, picked at connect time ----
+    /** 2 = several PIDs per request (CAN), 1 = one PID with "expect 1 reply" suffix, 0 = plain one PID. */
+    public static volatile int mode;
+    private static final boolean[] supported = new boolean[0x61];
+    private static final int[] fails = new int[0x61];
+    private static final long[] skipUntil = new long[0x61];
+
+    /** Data bytes per PID (mode 01). */
+    private static int len(int pid) {
+        switch (pid) {
+            case 0x0C: case 0x10: case 0x1F: case 0x42: return 2;
+            default: return 1;
+        }
+    }
+
     private static void init(InputStream in, OutputStream out) throws IOException {
         String z = cmd(in, out, "ATZ", 4000);
         int i = z.indexOf("ELM327");
         elmVersion = i >= 0 ? z.substring(i).split("[\\r\\n>]")[0].trim() : "";
-        for (String c : new String[]{"ATE0", "ATL0", "ATS0", "ATH0", "ATAT1", "ATSP0"}) cmd(in, out, c, 2000);
+        // echo off, no linefeeds, no spaces, no headers, adaptive timing (aggressive), auto protocol
+        for (String c : new String[]{"ATE0", "ATL0", "ATS0", "ATH0", "ATAT2", "ATSP0"}) cmd(in, out, c, 2000);
         String r = cmd(in, out, "0100", 12000); // first query searches for the protocol
         if (r.contains("UNABLE") || r.contains("ERROR") || r.contains("NO DATA")) {
             throw new IOException("ELM327 คุยกับรถไม่ได้ (" + r.trim() + ") · ติดเครื่องหรือยัง?");
         }
-        synchronized (unsupported) { unsupported.clear(); }
+        for (int p = 0; p < supported.length; p++) {
+            supported[p] = true;
+            fails[p] = 0;
+            skipUntil[p] = 0;
+        }
+        // Supported-PID bitmaps (PIDs 01-20, 21-40, 41-60); if they cannot be read, assume all.
+        readBitmap(r, 0x00);
+        readBitmap(cmd(in, out, "0120", 3000), 0x20);
+        readBitmap(cmd(in, out, "0140", 3000), 0x40);
+
+        // Pick the fastest mode this adapter handles.
+        int[] probe = filter(new int[]{0x11, 0x04, 0x05});
+        mode = 0;
+        if (probe.length >= 2 && request(in, out, probe, 2) >= 2) mode = 2;
+        else if (request(in, out, new int[]{probe.length > 0 ? probe[0] : 0x11}, 1) >= 1) mode = 1;
+        status = "OBD ● เชื่อมต่อแล้ว · โหมด " + (mode == 2 ? "หลายค่าต่อคำสั่ง" : mode == 1 ? "เร็ว" : "ปกติ");
+    }
+
+    private static void readBitmap(String r, int base) {
+        String h = r.replaceAll("[\\s>]", "").toUpperCase(Locale.US);
+        String key = String.format(Locale.US, "41%02X", base);
+        int i = h.indexOf(key);
+        if (i < 0 || h.length() < i + 12) return;
+        long bits = Long.parseLong(h.substring(i + 4, i + 12), 16);
+        for (int k = 0; k < 32; k++) {
+            int pid = base + 1 + k;
+            if (pid < supported.length) supported[pid] = ((bits >> (31 - k)) & 1) == 1;
+        }
+    }
+
+    private static int[] filter(int[] pids) {
+        long now = System.currentTimeMillis();
+        int n = 0;
+        int[] tmp = new int[pids.length];
+        for (int p : pids) if (supported[p] && now >= skipUntil[p]) tmp[n++] = p;
+        return Arrays.copyOf(tmp, n);
     }
 
     private static void poll(InputStream in, OutputStream out) throws IOException {
         int slowIdx = 0, count = 0;
         long window = System.currentTimeMillis();
         while (!stopFlag) {
-            for (int pid : FAST) if (query(in, out, pid)) count++;
-            for (int k = 0; k < SLOW.length; k++) {
-                int pid = SLOW[slowIdx++ % SLOW.length];
-                if (isUnsupported(pid)) continue;
-                if (query(in, out, pid)) count++;
-                break;
+            if (mode == 2) {
+                // One request: the 2 fast PIDs + up to 4 slow ones in rotation (6 PIDs max per request)
+                int[] fast = filter(FAST);
+                int[] slow = filter(SLOW);
+                int take = Math.min(slow.length, 6 - fast.length);
+                int[] req = new int[fast.length + take];
+                System.arraycopy(fast, 0, req, 0, fast.length);
+                for (int k = 0; k < take; k++) req[fast.length + k] = slow[(slowIdx + k) % slow.length];
+                slowIdx += Math.max(take, 1);
+                if (req.length > 0) count += request(in, out, req, 2);
+                else sleep(200);
+            } else {
+                for (int pid : filter(FAST)) count += request(in, out, new int[]{pid}, mode);
+                int[] slow = filter(SLOW);
+                if (slow.length > 0) count += request(in, out, new int[]{slow[slowIdx++ % slow.length]}, mode);
             }
             long now = System.currentTimeMillis();
             if (now - window >= 1000) {
@@ -179,34 +237,77 @@ public class ObdClient {
         }
     }
 
-    private static boolean isUnsupported(int pid) {
-        synchronized (unsupported) { return unsupported.contains(pid); }
+    /**
+     * Sends one mode-01 request for the given PIDs and stores every value found.
+     * Returns how many values were decoded. A PID that keeps failing is skipped for 30 s, never for good.
+     */
+    private static int request(InputStream in, OutputStream out, int[] pids, int useMode) throws IOException {
+        StringBuilder c = new StringBuilder("01");
+        for (int p : pids) c.append(String.format(Locale.US, "%02X", p));
+        if (useMode == 1 && pids.length == 1) c.append('1'); // "expect one reply": no waiting for the timeout
+        String r = cmd(in, out, c.toString(), 3000);
+        String up = r.toUpperCase(Locale.US);
+        if (up.contains("STOPPED") || up.contains("UNABLE") || up.contains("CAN ERROR") || up.contains("BUS ERROR")) {
+            throw new IOException("ELM327: " + r.trim());
+        }
+        long now = System.currentTimeMillis();
+        int got = parse(r, pids, now);
+        for (int p : pids) {
+            if (now - lastSeen[p] < 100) {
+                fails[p] = 0;
+            } else if (++fails[p] >= 3) {
+                skipUntil[p] = now + 30000;
+                fails[p] = 0;
+            }
+        }
+        return got;
     }
 
-    /** Sends mode 01 PID, decodes the answer into CarState and the log. */
-    private static boolean query(InputStream in, OutputStream out, int pid) throws IOException {
-        String r = cmd(in, out, String.format(Locale.US, "01%02X", pid), 3000);
-        String clean = r.replaceAll("[\\s>]", "").toUpperCase(Locale.US);
-        String key = String.format(Locale.US, "41%02X", pid);
-        int i = clean.indexOf(key);
-        if (i < 0) {
-            if (clean.contains("NODATA") || clean.contains("?")) {
-                synchronized (unsupported) { unsupported.add(pid); }
+    private static final long[] lastSeen = new long[0x61];
+
+    /** Parses single- or multi-frame replies (headers and spaces off). */
+    static int parse(String r, int[] asked, long now) {
+        String[] lines = r.toUpperCase(Locale.US).replace("SEARCHING...", "").split("[\\r\\n]+");
+        StringBuilder hex = new StringBuilder();
+        int total = -1;
+        boolean multi = false;
+        for (String line : lines) {
+            String l = line.replaceAll("[\\s>]", "");
+            if (l.isEmpty()) continue;
+            if (!multi && hex.length() == 0 && l.matches("[0-9A-F]{3}")) { total = Integer.parseInt(l, 16); continue; }
+            if (l.matches("[0-9A-F]:[0-9A-F]+")) { multi = true; hex.append(l.substring(2)); continue; }
+            if (l.matches("[0-9A-F]+")) {
+                if (hex.length() == 0) hex.append(l);
+                else if (!multi) break; // a second ECU answering: keep the first answer only
             }
-            if (clean.contains("STOPPED") || clean.contains("UNABLE")) throw new IOException("ELM327: " + r.trim());
-            return false;
         }
-        String hex = clean.substring(i + 4);
-        int n = Math.min(hex.length() / 2, 4);
-        int[] b = new int[n];
-        for (int k = 0; k < n; k++) b[k] = Integer.parseInt(hex.substring(k * 2, k * 2 + 2), 16);
-        double v = decode(pid, b);
-        if (Double.isNaN(v)) return false;
-        CarState.onObd(pid, v, System.currentTimeMillis());
-        StringBuilder raw = new StringBuilder();
-        for (int k = 0; k < n; k++) raw.append(k > 0 ? " " : "").append(String.format("%02X", b[k]));
-        LoggerService.logObd(pid, raw.toString(), v);
-        return true;
+        String h = hex.toString();
+        if (total > 0 && h.length() > total * 2) h = h.substring(0, total * 2);
+        int i = h.indexOf("41");
+        if (i < 0) return 0;
+        int pos = i + 2, got = 0;
+        while (pos + 2 <= h.length()) {
+            int pid = Integer.parseInt(h.substring(pos, pos + 2), 16);
+            boolean wanted = false;
+            for (int a : asked) if (a == pid) wanted = true;
+            if (!wanted) break;
+            int n = len(pid);
+            if (pos + 2 + n * 2 > h.length()) break;
+            int[] b = new int[n];
+            StringBuilder raw = new StringBuilder();
+            for (int k = 0; k < n; k++) {
+                b[k] = Integer.parseInt(h.substring(pos + 2 + k * 2, pos + 4 + k * 2), 16);
+                raw.append(k > 0 ? " " : "").append(String.format("%02X", b[k]));
+            }
+            pos += 2 + n * 2;
+            double v = decode(pid, b);
+            if (Double.isNaN(v)) continue;
+            if (pid < lastSeen.length) lastSeen[pid] = now;
+            CarState.onObd(pid, v, now);
+            LoggerService.logObd(pid, raw.toString(), v);
+            got++;
+        }
+        return got;
     }
 
     static double decode(int pid, int[] b) {
