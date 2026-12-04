@@ -3,7 +3,10 @@ package th.civic.canlogger;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothSocket;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 
 import java.io.IOException;
@@ -122,13 +125,100 @@ public class ObdClient {
                 if (byName == null && ELM_NAME.matcher(name(d)).matches()) byName = d;
             }
         }
-        // The saved device is used first; if it keeps failing (e.g. a phone was picked by mistake)
-        // and a paired device named like an OBD adapter exists, try that one instead.
-        if (saved != null && (connectFails < 2 || byName == null || byName == saved)) return saved;
+        boolean savedIsObd = saved != null && ELM_NAME.matcher(name(saved)).matches();
+        // 1) the saved adapter, if it looks like an OBD adapter and is not failing again and again
+        if (savedIsObd && (connectFails < 2 || byName == null || byName == saved)) return saved;
+        // 2) any paired device named like an OBD adapter
         if (byName != null) return byName;
-        if (saved != null) return saved;
-        status = "OBD: ไม่พบ ELM327 ที่จับคู่ไว้ (จับคู่ในหน้า Bluetooth ก่อน)";
+        // 3) nothing paired: search for one and pair it
+        BluetoothDevice found = discover(c, a);
+        if (found != null) {
+            if (found.getBondState() == BluetoothDevice.BOND_BONDED || pair(c, found)) return found;
+            status = "OBD: เจอ " + name(found) + " แต่จับคู่ไม่สำเร็จ (ลองรหัส 1234 ในหน้า Bluetooth)";
+            return null;
+        }
+        // 4) a device the user picked by hand that does not look like an OBD adapter
+        if (saved != null && connectFails < 2) return saved;
+        status = "OBD: ไม่พบ ELM327 · เสียบตัว OBD แล้วติดเครื่อง แอปจะค้นหาใหม่เอง";
         return null;
+    }
+
+    /** Searches nearby Bluetooth devices for one named like an OBD adapter (about 12 s). */
+    private static BluetoothDevice discover(Context c, BluetoothAdapter a) {
+        status = "OBD: กำลังค้นหา ELM327…";
+        final BluetoothDevice[] found = {null};
+        final Object lock = new Object();
+        BroadcastReceiver r = new BroadcastReceiver() {
+            @Override public void onReceive(Context ctx, Intent i) {
+                if (BluetoothDevice.ACTION_FOUND.equals(i.getAction())) {
+                    BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                    if (d != null && found[0] == null && ELM_NAME.matcher(name(d)).matches()) {
+                        found[0] = d;
+                        synchronized (lock) { lock.notifyAll(); }
+                    }
+                } else if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(i.getAction())) {
+                    synchronized (lock) { lock.notifyAll(); }
+                }
+            }
+        };
+        IntentFilter f = new IntentFilter(BluetoothDevice.ACTION_FOUND);
+        f.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
+        try {
+            c.registerReceiver(r, f);
+            if (a.isDiscovering()) a.cancelDiscovery();
+            if (!a.startDiscovery()) {
+                status = "OBD: ค้นหาไม่ได้ (เปิด Location ของจอ และอนุญาตตำแหน่งให้แอป)";
+                return null;
+            }
+            synchronized (lock) {
+                long end = System.currentTimeMillis() + 15000;
+                while (found[0] == null && !stopFlag && System.currentTimeMillis() < end && a.isDiscovering()) {
+                    lock.wait(1000);
+                }
+            }
+        } catch (SecurityException e) {
+            status = "OBD: ไม่ได้รับสิทธิ์ค้นหา Bluetooth";
+        } catch (InterruptedException ignored) {
+        } finally {
+            try { a.cancelDiscovery(); } catch (SecurityException ignored) { }
+            try { c.unregisterReceiver(r); } catch (IllegalArgumentException ignored) { }
+        }
+        return found[0];
+    }
+
+    /** Pairs with the adapter, answering the PIN request with 1234 and then 0000. */
+    private static boolean pair(Context c, final BluetoothDevice d) {
+        for (final String pin : new String[]{"1234", "0000"}) {
+            status = "OBD: กำลังจับคู่ " + name(d) + " (รหัส " + pin + ")…";
+            BroadcastReceiver r = new BroadcastReceiver() {
+                @Override public void onReceive(Context ctx, Intent i) {
+                    if (BluetoothDevice.ACTION_PAIRING_REQUEST.equals(i.getAction())) {
+                        try { d.setPin(pin.getBytes("US-ASCII")); } catch (Exception ignored) { }
+                    }
+                }
+            };
+            IntentFilter f = new IntentFilter(BluetoothDevice.ACTION_PAIRING_REQUEST);
+            f.setPriority(IntentFilter.SYSTEM_HIGH_PRIORITY - 1);
+            try {
+                c.registerReceiver(r, f);
+                if (d.getBondState() != BluetoothDevice.BOND_BONDING) d.createBond();
+                long end = System.currentTimeMillis() + 25000;
+                while (!stopFlag && System.currentTimeMillis() < end) {
+                    int st = d.getBondState();
+                    if (st == BluetoothDevice.BOND_BONDED) {
+                        prefs(c).edit().putString("obd_mac", d.getAddress()).apply();
+                        return true;
+                    }
+                    if (st == BluetoothDevice.BOND_NONE && System.currentTimeMillis() > end - 20000) break;
+                    sleep(500);
+                }
+            } catch (SecurityException e) {
+                return false;
+            } finally {
+                try { c.unregisterReceiver(r); } catch (IllegalArgumentException ignored) { }
+            }
+        }
+        return false;
     }
 
     private static BluetoothSocket connect(BluetoothDevice d) throws IOException {

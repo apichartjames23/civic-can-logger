@@ -101,11 +101,15 @@ public class DashboardActivity extends Activity {
         bindYoutube();
         bindEngine();
 
+        // Bluetooth search needs location permission up to Android 11, and scan/connect from Android 12
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS",
-                    "android.permission.BLUETOOTH_CONNECT"}, 1);
+                    "android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_SCAN"}, 1);
         } else if (Build.VERSION.SDK_INT >= 31) {
-            requestPermissions(new String[]{"android.permission.BLUETOOTH_CONNECT"}, 1);
+            requestPermissions(new String[]{"android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_SCAN"}, 1);
+        } else {
+            requestPermissions(new String[]{"android.permission.ACCESS_FINE_LOCATION",
+                    "android.permission.ACCESS_COARSE_LOCATION"}, 1);
         }
         ObdClient.start(this);
         LoggerService.startWithSavedSettings(this);
