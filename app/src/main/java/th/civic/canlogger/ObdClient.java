@@ -61,8 +61,12 @@ public class ObdClient {
 
     // ------------------------------------------------------------------
 
+    /** Connect attempts in a row that failed before the adapter answered. */
+    private static int connectFails;
+
     private static void loop(Context c) {
         while (!stopFlag) {
+            boolean answered = false;
             try {
                 BluetoothDevice dev = pickDevice(c);
                 if (dev == null) {
@@ -74,10 +78,15 @@ public class ObdClient {
                 InputStream in = socket.getInputStream();
                 OutputStream out = socket.getOutputStream();
                 init(in, out);
+                answered = true;
+                connectFails = 0;
+                // Remember the adapter that actually answered
+                prefs(c).edit().putString("obd_mac", dev.getAddress()).apply();
                 connected = true;
                 status = "OBD ● " + name(dev) + (elmVersion.isEmpty() ? "" : " · " + elmVersion);
                 poll(in, out);
             } catch (Exception e) {
+                if (!answered) connectFails++;
                 if (!stopFlag) status = "OBD: " + (e.getMessage() == null ? e.toString() : e.getMessage()) + " · ลองใหม่ใน 5 วิ";
             } finally {
                 connected = false;
@@ -106,17 +115,18 @@ public class ObdClient {
             return null;
         }
         String mac = prefs(c).getString("obd_mac", null);
+        BluetoothDevice saved = null, byName = null;
         if (bonded != null) {
             for (BluetoothDevice d : bonded) {
-                if (mac != null && mac.equals(d.getAddress())) return d;
-            }
-            if (mac == null) {
-                for (BluetoothDevice d : bonded) {
-                    String n = name(d);
-                    if (ELM_NAME.matcher(n).matches()) return d;
-                }
+                if (mac != null && mac.equals(d.getAddress())) saved = d;
+                if (byName == null && ELM_NAME.matcher(name(d)).matches()) byName = d;
             }
         }
+        // The saved device is used first; if it keeps failing (e.g. a phone was picked by mistake)
+        // and a paired device named like an OBD adapter exists, try that one instead.
+        if (saved != null && (connectFails < 2 || byName == null || byName == saved)) return saved;
+        if (byName != null) return byName;
+        if (saved != null) return saved;
         status = "OBD: ไม่พบ ELM327 ที่จับคู่ไว้ (จับคู่ในหน้า Bluetooth ก่อน)";
         return null;
     }
@@ -402,7 +412,13 @@ public class ObdClient {
             String[] out = new String[s.size()];
             int i = 0;
             for (BluetoothDevice d : s) out[i++] = name(d) + " | " + d.getAddress();
-            Arrays.sort(out);
+            Arrays.sort(out, new java.util.Comparator<String>() {
+                @Override public int compare(String x, String y) {
+                    boolean ox = ELM_NAME.matcher(x).matches(), oy = ELM_NAME.matcher(y).matches();
+                    if (ox != oy) return ox ? -1 : 1; // OBD adapters first
+                    return x.compareToIgnoreCase(y);
+                }
+            });
             return out;
         } catch (SecurityException e) {
             return new String[0];
