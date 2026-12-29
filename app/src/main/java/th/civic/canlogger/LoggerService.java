@@ -5,6 +5,9 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
 import android.content.Intent;
 import android.os.IBinder;
 
@@ -54,23 +57,28 @@ public class LoggerService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         startForeground(1, buildNotification());
+        registerSleepWatch();
         if (intent == null || LoggerState.running) return START_NOT_STICKY;
-        final int mode = intent.getIntExtra(EXTRA_MODE, MODE_PORT);
-        final String port = intent.getStringExtra(EXTRA_PORT);
-        final int baud = intent.getIntExtra(EXTRA_BAUD, 0);
+        sleptMode = -1; // a start by hand or at boot clears any pause from sleep
+        startSession(intent.getIntExtra(EXTRA_MODE, MODE_PORT), intent.getStringExtra(EXTRA_PORT),
+                intent.getIntExtra(EXTRA_BAUD, 0));
+        return START_NOT_STICKY;
+    }
+
+    private void startSession(final int mode, final String port, final int baud) {
         LoggerState.reset();
         LoggerState.running = true;
         LoggerState.startMs = System.currentTimeMillis();
         stopping = false;
+        ObdClient.start(this); // also when the app was started at boot without the screen
         worker = new Thread(new Runnable() {
             @Override public void run() { work(mode, port, baud); }
         }, "can-logger");
         worker.start();
-        return START_NOT_STICKY;
     }
 
-    @Override
-    public void onDestroy() {
+    /** Closes the current drive: GPS off, logcat reader stopped, files closed. */
+    private void endSession() {
         stopping = true;
         TripRecorder.stop();
         Process p = proc;
@@ -78,12 +86,66 @@ public class LoggerService extends Service {
         if (worker != null) {
             try { worker.join(2000); } catch (InterruptedException ignored) { }
         }
+        worker = null;
+        proc = null;
         closeFiles();
         LoggerState.running = false;
         String st = LoggerState.status;
         if (!st.startsWith("ผิดพลาด") && !st.startsWith("ไม่ได้ข้อมูล") && !st.startsWith("การอ่าน")) {
             LoggerState.status = "หยุดแล้ว · ไฟล์อยู่ใน " + (LoggerState.sessionDir == null ? "-" : LoggerState.sessionDir.getName());
         }
+    }
+
+    // ----- engine off (head unit goes to sleep) / engine on (wakes up)
+
+    private int sleptMode = -1;
+    private String sleptPort;
+    private int sleptBaud;
+    private BroadcastReceiver sleepWatch;
+
+    private void registerSleepWatch() {
+        if (sleepWatch != null) return;
+        sleepWatch = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) onSleep();
+                else onWake();
+            }
+        };
+        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_SCREEN_ON);
+        f.addAction(Intent.ACTION_USER_PRESENT);
+        registerReceiver(sleepWatch, f);
+    }
+
+    private void onSleep() {
+        ObdClient.stop(); // let the ELM327 go idle
+        if (!LoggerState.running) return;
+        android.content.SharedPreferences p = getSharedPreferences("cfg", MODE_PRIVATE);
+        sleptMode = p.getInt("mode", MODE_LOGCAT);
+        sleptPort = p.getString("port", "/dev/ttyS2");
+        sleptBaud = p.getInt("baud", 0);
+        endSession();
+        LoggerState.status = "พักอยู่ (จอปิด) · จะเริ่มทริปใหม่เมื่อสตาร์ทรถ";
+    }
+
+    private void onWake() {
+        if (sleptMode < 0 || LoggerState.running) return;
+        final int m = sleptMode;
+        sleptMode = -1;
+        startSession(m, sleptPort, sleptBaud);
+        // the old Bluetooth thread may still be closing; wait for it off the main thread
+        new Thread(new Runnable() {
+            @Override public void run() { ObdClient.startFresh(LoggerService.this); }
+        }, "obd-wake").start();
+    }
+
+    @Override
+    public void onDestroy() {
+        if (sleepWatch != null) {
+            try { unregisterReceiver(sleepWatch); } catch (IllegalArgumentException ignored) { }
+            sleepWatch = null;
+        }
+        endSession();
         instance = null;
         super.onDestroy();
     }

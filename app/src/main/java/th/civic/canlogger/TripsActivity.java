@@ -1,6 +1,8 @@
 package th.civic.canlogger;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -12,6 +14,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.File;
 import java.text.SimpleDateFormat;
@@ -135,13 +138,18 @@ public class TripsActivity extends Activity {
     }
 
     private View row(final TripStore.Trip t) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundResource(R.drawable.card);
-        card.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.HORIZONTAL);
+        outer.setGravity(Gravity.CENTER_VERTICAL);
+        outer.setBackgroundResource(R.drawable.card);
+        outer.setPadding(dp(14), dp(10), dp(10), dp(10));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(8);
-        card.setLayoutParams(lp);
+        outer.setLayoutParams(lp);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        outer.addView(card, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView a = new TextView(this);
         a.setText(day.format(new Date(t.start)) + "   " + hm.format(new Date(t.start)) + "–" + hm.format(new Date(t.end))
@@ -159,13 +167,50 @@ public class TripsActivity extends Activity {
         b.setTextSize(14);
         card.addView(b);
 
-        card.setOnClickListener(new View.OnClickListener() {
+        outer.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 startActivity(new Intent(TripsActivity.this, TripDetailActivity.class)
                         .putExtra("dir", t.dir.getAbsolutePath()));
             }
         });
-        return card;
+
+        if (!t.live) { // the drive being recorded cannot be deleted
+            Button del = new Button(this);
+            del.setText("ลบ");
+            del.setAllCaps(false);
+            del.setTextColor(Theme.BAD);
+            del.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { confirmDelete(t); }
+            });
+            outer.addView(del, new LinearLayout.LayoutParams(dp(96), dp(52)));
+        }
+        return outer;
+    }
+
+    private void confirmDelete(final TripStore.Trip t) {
+        String when = day.format(new Date(t.start)) + "  " + hm.format(new Date(t.start)) + "–" + hm.format(new Date(t.end));
+        new AlertDialog.Builder(this)
+                .setTitle("ลบทริปนี้?")
+                .setMessage(String.format(Locale.US, "%s\n%.1f km\n\nเส้นทาง GPS และข้อมูล CAN/OBD ของรอบนี้จะหายทั้งหมด กู้คืนไม่ได้", when, t.distanceKm))
+                .setPositiveButton("ลบ", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        if (LoggerState.running && t.dir.equals(LoggerState.sessionDir)) return;
+                        File base = getExternalFilesDir(null);
+                        if (base == null || !base.equals(t.dir.getParentFile())) return; // only our own trip folders
+                        boolean ok = deleteTree(t.dir);
+                        Toast.makeText(TripsActivity.this, ok ? "ลบทริปแล้ว" : "ลบไม่ครบ ลองใหม่อีกครั้ง", Toast.LENGTH_SHORT).show();
+                        load();
+                    }
+                })
+                .setNegativeButton("ยกเลิก", null)
+                .show();
+    }
+
+    private static boolean deleteTree(File f) {
+        boolean ok = true;
+        File[] kids = f.listFiles();
+        if (kids != null) for (File k : kids) ok &= deleteTree(k);
+        return f.delete() && ok;
     }
 
     private int dp(int v) {

@@ -50,6 +50,13 @@ public class ObdClient {
         thread.start();
     }
 
+    /** Starts again after stop(), waiting for the old thread to finish first. */
+    public static synchronized void startFresh(Context c) {
+        try { if (thread != null && stopFlag) thread.join(4000); } catch (InterruptedException ignored) { }
+        if (thread != null && !thread.isAlive()) thread = null;
+        start(c);
+    }
+
     public static synchronized void restart(Context c) {
         stop();
         try { if (thread != null) thread.join(3000); } catch (InterruptedException ignored) { }

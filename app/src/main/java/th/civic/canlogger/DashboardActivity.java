@@ -13,7 +13,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.KeyEvent;
+import android.widget.FrameLayout;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -225,6 +228,7 @@ public class DashboardActivity extends Activity {
                 startActivity(new Intent(DashboardActivity.this, TripsActivity.class));
             }
         });
+        click(R.id.tabNight, new Runnable() { public void run() { setNight(true); } });
         findViewById(R.id.btnPin).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 boolean ok = LoggerService.mark("pin");
@@ -420,8 +424,55 @@ public class DashboardActivity extends Activity {
         topBar.setVisibility(full ? View.GONE : View.VISIBLE);
     }
 
+    // ------------------------------------------------------------ night clock
+
+    private FrameLayout night;
+    private TextView nightClock, nightAlert;
+
+    /** Black screen with only the clock; everything else keeps running underneath. Tap to leave. */
+    private void setNight(boolean on) {
+        if (night == null) {
+            night = new FrameLayout(this);
+            night.setBackgroundColor(0xFF000000);
+            night.setClickable(true);
+            night.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { setNight(false); }
+            });
+            nightClock = new TextView(this);
+            nightClock.setTextColor(0xFF4A525C);
+            nightClock.setTextSize(TypedValue.COMPLEX_UNIT_PX, getResources().getDisplayMetrics().heightPixels * 0.40f);
+            nightClock.setIncludeFontPadding(false);
+            nightClock.setGravity(Gravity.CENTER);
+            night.addView(nightClock, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+            nightAlert = new TextView(this);
+            nightAlert.setTextColor(0xFFF87171);
+            nightAlert.setTextSize(20);
+            nightAlert.setBackgroundColor(0xFF2A0F10);
+            nightAlert.setPadding(dp(22), dp(10), dp(22), dp(10));
+            nightAlert.setVisibility(View.GONE);
+            FrameLayout.LayoutParams ap = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            ap.topMargin = dp(20);
+            night.addView(nightAlert, ap);
+            night.setVisibility(View.GONE);
+            ((FrameLayout) findViewById(android.R.id.content)).addView(night,
+                    new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        }
+        night.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (on) {
+            nightClock.setText(hhmm.format(new Date()));
+            night.bringToFront();
+        }
+    }
+
+    private boolean nightOn() {
+        return night != null && night.getVisibility() == View.VISIBLE;
+    }
+
     @Override
     public void onBackPressed() {
+        if (nightOn()) { setNight(false); return; }
         if (currentTab == TAB_YOUTUBE) {
             if (ytFull) { setYtFull(false); return; }
             if (yt.canGoBack()) { yt.goBack(); return; }
@@ -497,6 +548,12 @@ public class DashboardActivity extends Activity {
         double map = CarState.obd(0x0B), maf = CarState.obd(0x10), timing = CarState.obd(0x0E);
         String[] health = health(speed, rpm, cool, iat, stft, ltft, volt);
         alertChip(health);
+        if (nightOn()) {
+            nightClock.setText(hhmm.format(new Date(now)));
+            boolean warn = "warn".equals(health[1]);
+            nightAlert.setVisibility(warn ? View.VISIBLE : View.GONE);
+            if (warn) nightAlert.setText("⚠ " + health[0].replace("ตรวจสอบ: ", ""));
+        }
 
         CarState.Launch last = CarState.lastLaunch, best = CarState.bestLaunch;
 
