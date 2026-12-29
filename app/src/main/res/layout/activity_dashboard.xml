@@ -77,6 +77,20 @@
             android:textSize="13sp" />
 
         <TextView
+            android:id="@+id/chipGps"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/pill"
+            android:paddingLeft="12dp"
+            android:paddingTop="5dp"
+            android:paddingRight="12dp"
+            android:paddingBottom="5dp"
+            android:text="○ GPS"
+            android:textColor="#8B95A3"
+            android:textSize="13sp" />
+
+        <TextView
             android:id="@+id/chipRec"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -140,7 +154,7 @@
         <Button android:id="@+id/tabDrive" style="@style/Tab" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="โหมดขับ" />
         <Button android:id="@+id/tabYoutube" style="@style/Tab" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="YouTube" />
         <Button android:id="@+id/tabEngine" style="@style/Tab" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="เครื่องยนต์" />
-        <Button android:id="@+id/tabHistory" style="@style/Tab" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="ประวัติ / บันทึก" />
+        <Button android:id="@+id/tabHistory" style="@style/Tab" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="การเดินทาง" />
         <Button android:id="@+id/btnPin" style="@style/Tab" android:layout_width="140dp" android:layout_height="match_parent" android:text="ปักหมุด ★" android:textColor="#FBBF24" />
     </LinearLayout>
 </LinearLayout>

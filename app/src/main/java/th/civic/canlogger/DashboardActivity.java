@@ -46,7 +46,7 @@ public class DashboardActivity extends Activity {
     private LayoutInflater inflater;
 
     // shell
-    private TextView clock, chipCan, chipObd, chipRec, chipAlert;
+    private TextView clock, chipCan, chipObd, chipRec, chipAlert, chipGps;
     private boolean alertActive;
     private ToneGenerator tone;
     private MediaSession session;
@@ -202,6 +202,10 @@ public class DashboardActivity extends Activity {
         chipObd = findViewById(R.id.chipObd);
         chipRec = findViewById(R.id.chipRec);
         chipAlert = findViewById(R.id.chipAlert);
+        chipGps = findViewById(R.id.chipGps);
+        chipGps.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { startActivity(new Intent(DashboardActivity.this, TripsActivity.class)); }
+        });
         click(R.id.btnSettings, new Runnable() { public void run() { openSettings(); } });
         chipAlert.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { openSettings(); }
@@ -218,7 +222,7 @@ public class DashboardActivity extends Activity {
         }
         findViewById(R.id.tabHistory).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                startActivity(new Intent(DashboardActivity.this, MainActivity.class));
+                startActivity(new Intent(DashboardActivity.this, TripsActivity.class));
             }
         });
         findViewById(R.id.btnPin).setOnClickListener(new View.OnClickListener() {
@@ -460,6 +464,9 @@ public class DashboardActivity extends Activity {
         chipCan.setTextColor(canLive ? Theme.OK : Theme.SUB);
         chipObd.setText(ObdClient.connected ? "● OBD " + ObdClient.readsPerSec + "/s" : "○ OBD");
         chipObd.setTextColor(ObdClient.connected ? Theme.OK : Theme.SUB);
+        boolean fix = TripRecorder.hasFix();
+        chipGps.setText(fix ? String.format(Locale.US, "● GPS %.1f km", TripRecorder.distanceKm) : "○ GPS");
+        chipGps.setTextColor(fix ? Theme.OK : Theme.SUB);
         if (LoggerState.running) {
             long sec = (now - LoggerState.startMs) / 1000;
             chipRec.setText(String.format(Locale.US, "● REC %02d:%02d:%02d", sec / 3600, (sec / 60) % 60, sec % 60));

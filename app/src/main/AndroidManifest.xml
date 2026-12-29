@@ -42,6 +42,17 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".TripsActivity"
+            android:exported="false"
+            android:label="การเดินทาง" />
+
+        <activity
+            android:name=".TripDetailActivity"
+            android:exported="false"
+            android:label="ทริป"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
+
+        <activity
             android:name=".MainActivity"
             android:exported="false"
             android:label="CAN Logger"

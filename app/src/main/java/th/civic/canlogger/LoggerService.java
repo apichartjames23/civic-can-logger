@@ -72,6 +72,7 @@ public class LoggerService extends Service {
     @Override
     public void onDestroy() {
         stopping = true;
+        TripRecorder.stop();
         Process p = proc;
         if (p != null) p.destroy();
         if (worker != null) {
@@ -126,6 +127,7 @@ public class LoggerService extends Service {
             File dir = new File(getExternalFilesDir(null), "session_" + stamp);
             if (!dir.mkdirs() && !dir.isDirectory()) throw new IOException("สร้างโฟลเดอร์ไม่ได้: " + dir);
             LoggerState.sessionDir = dir;
+            TripRecorder.start(this, dir); // GPS track of this drive
 
             csv = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(new File(dir, "frames.csv")), "UTF-8"));
             csv.write("time,t_ms,source,dir,type,len,data,chk_ok,note\n");

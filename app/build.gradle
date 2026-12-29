@@ -10,8 +10,8 @@ android {
         applicationId 'th.civic.canlogger'
         minSdk 26
         targetSdk 33
-        versionCode 25
-        versionName '2.4'
+        versionCode 26
+        versionName '2.5'
     }
 
     signingConfigs {

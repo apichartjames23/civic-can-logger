@@ -1,0 +1,174 @@
+package th.civic.canlogger;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.io.File;
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/** List of recorded drives: distance, time, average and top speed. Tap one for the map. */
+public class TripsActivity extends Activity {
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private LinearLayout list;
+    private TextView live, totals;
+    private final SimpleDateFormat day = new SimpleDateFormat("EEE d MMM yyyy", new Locale("th", "TH"));
+    private final SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.US);
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            updateLive();
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Theme.BG);
+        root.setPadding(dp(16), dp(12), dp(16), dp(12));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = new TextView(this);
+        title.setText("การเดินทาง");
+        title.setTextColor(Theme.TEXT);
+        title.setTextSize(22);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        head.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button logger = new Button(this);
+        logger.setText("Logger / ส่งไฟล์");
+        logger.setAllCaps(false);
+        logger.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { startActivity(new Intent(TripsActivity.this, MainActivity.class)); }
+        });
+        head.addView(logger);
+        root.addView(head);
+
+        live = new TextView(this);
+        live.setTextColor(Theme.OK);
+        live.setTextSize(15);
+        live.setPadding(0, dp(6), 0, 0);
+        root.addView(live);
+        totals = new TextView(this);
+        totals.setTextColor(Theme.SUB);
+        totals.setTextSize(13);
+        totals.setPadding(0, dp(2), 0, dp(8));
+        root.addView(totals);
+
+        ScrollView sv = new ScrollView(this);
+        list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(list);
+        root.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        setContentView(root);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        load();
+        handler.post(tick);
+    }
+
+    @Override
+    protected void onPause() {
+        handler.removeCallbacks(tick);
+        super.onPause();
+    }
+
+    private void updateLive() {
+        String gps = TripRecorder.status;
+        if (LoggerState.running) {
+            long sec = (System.currentTimeMillis() - TripRecorder.startMs) / 1000;
+            live.setText(String.format(Locale.US, "● กำลังบันทึก · %.1f km · %d นาที · สูงสุด %.0f km/h   (%s)",
+                    TripRecorder.distanceKm, sec / 60, TripRecorder.maxKmh, gps));
+            live.setTextColor(TripRecorder.hasFix() ? Theme.OK : Theme.WARN);
+        } else {
+            live.setText("○ ไม่ได้บันทึก (แตะ REC ที่หน้าหลักเพื่อเริ่ม)   " + gps);
+            live.setTextColor(Theme.SUB);
+        }
+    }
+
+    private void load() {
+        list.removeAllViews();
+        File base = getExternalFilesDir(null);
+        if (base == null) return;
+        List<TripStore.Trip> trips = TripStore.list(base, LoggerState.running ? LoggerState.sessionDir : null);
+        Calendar now = Calendar.getInstance();
+        double month = 0;
+        int monthTrips = 0;
+        for (TripStore.Trip t : trips) {
+            Calendar c = Calendar.getInstance();
+            c.setTimeInMillis(t.start);
+            if (c.get(Calendar.YEAR) == now.get(Calendar.YEAR) && c.get(Calendar.MONTH) == now.get(Calendar.MONTH)) {
+                month += t.distanceKm;
+                monthTrips++;
+            }
+            list.addView(row(t));
+        }
+        totals.setText(String.format(Locale.US, "เดือนนี้ %d ทริป · %.1f km   ·   ทั้งหมด %d ทริป", monthTrips, month, trips.size()));
+        if (trips.isEmpty()) {
+            TextView e = new TextView(this);
+            e.setText("ยังไม่มีทริปที่มีข้อมูล GPS\nแอปจะบันทึกเองระหว่างขับ (ต้องเปิด Location ของจอ และอนุญาตตำแหน่งให้แอป)");
+            e.setTextColor(Theme.SUB);
+            e.setTextSize(15);
+            e.setPadding(0, dp(24), 0, 0);
+            list.addView(e);
+        }
+    }
+
+    private View row(final TripStore.Trip t) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundResource(R.drawable.card);
+        card.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(8);
+        card.setLayoutParams(lp);
+
+        TextView a = new TextView(this);
+        a.setText(day.format(new Date(t.start)) + "   " + hm.format(new Date(t.start)) + "–" + hm.format(new Date(t.end))
+                + (t.live ? "   ● กำลังบันทึก" : ""));
+        a.setTextColor(t.live ? Theme.OK : Theme.TEXT);
+        a.setTextSize(16);
+        a.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(a);
+
+        TextView b = new TextView(this);
+        long drive = t.movingS / 60, total = (t.end - t.start) / 60000;
+        b.setText(String.format(Locale.US, "%.1f km   ·   ขับ %d นาที (รวม %d)   ·   เฉลี่ย %.0f km/h   ·   สูงสุด %.0f km/h",
+                t.distanceKm, drive, total, t.avgKmh, t.maxKmh));
+        b.setTextColor(Theme.SUB);
+        b.setTextSize(14);
+        card.addView(b);
+
+        card.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startActivity(new Intent(TripsActivity.this, TripDetailActivity.class)
+                        .putExtra("dir", t.dir.getAbsolutePath()));
+            }
+        });
+        return card;
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+}
