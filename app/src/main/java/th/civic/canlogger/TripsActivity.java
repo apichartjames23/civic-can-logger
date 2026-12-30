@@ -8,6 +8,7 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.StatFs;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -28,7 +29,7 @@ public class TripsActivity extends Activity {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private LinearLayout list;
-    private TextView live, totals;
+    private TextView live, totals, storage;
     private final SimpleDateFormat day = new SimpleDateFormat("EEE d MMM yyyy", new Locale("th", "TH"));
     private final SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.US);
 
@@ -72,8 +73,13 @@ public class TripsActivity extends Activity {
         totals = new TextView(this);
         totals.setTextColor(Theme.SUB);
         totals.setTextSize(13);
-        totals.setPadding(0, dp(2), 0, dp(8));
+        totals.setPadding(0, dp(2), 0, dp(2));
         root.addView(totals);
+        storage = new TextView(this);
+        storage.setTextColor(Theme.SUB);
+        storage.setTextSize(13);
+        storage.setPadding(0, 0, 0, dp(8));
+        root.addView(storage);
 
         ScrollView sv = new ScrollView(this);
         list = new LinearLayout(this);
@@ -126,6 +132,7 @@ public class TripsActivity extends Activity {
             }
             list.addView(row(t));
         }
+        showStorage(base);
         totals.setText(String.format(Locale.US, "เดือนนี้ %d ทริป · %.1f km   ·   ทั้งหมด %d ทริป", monthTrips, month, trips.size()));
         if (trips.isEmpty()) {
             TextView e = new TextView(this);
@@ -135,6 +142,44 @@ public class TripsActivity extends Activity {
             e.setPadding(0, dp(24), 0, 0);
             list.addView(e);
         }
+    }
+
+    /** Free space on the head unit and how much the app's recordings take. */
+    private void showStorage(final File base) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                long free = 0, total = 0;
+                try {
+                    StatFs fs = new StatFs(base.getAbsolutePath());
+                    free = fs.getAvailableBytes();
+                    total = fs.getTotalBytes();
+                } catch (IllegalArgumentException ignored) { }
+                final long used = sizeOf(base), f = free, t = total;
+                handler.post(new Runnable() {
+                    @Override public void run() {
+                        if (t <= 0) { storage.setText("พื้นที่เก็บข้อมูล: อ่านไม่ได้"); return; }
+                        storage.setText("พื้นที่ว่าง " + size(f) + " จาก " + size(t)
+                                + "   ·   ข้อมูลของแอป " + size(used)
+                                + (f < 1024L * 1024 * 1024 ? "   ⚠ เหลือน้อย ลบทริปเก่าได้" : ""));
+                        storage.setTextColor(f < 1024L * 1024 * 1024 ? Theme.WARN : Theme.SUB);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private static long sizeOf(File f) {
+        File[] kids = f.listFiles();
+        if (kids == null) return f.length();
+        long n = 0;
+        for (File k : kids) n += sizeOf(k);
+        return n;
+    }
+
+    private static String size(long b) {
+        if (b >= 1024L * 1024 * 1024) return String.format(Locale.US, "%.1f GB", b / 1073741824.0);
+        if (b >= 1024L * 1024) return String.format(Locale.US, "%.0f MB", b / 1048576.0);
+        return String.format(Locale.US, "%.0f KB", b / 1024.0);
     }
 
     private View row(final TripStore.Trip t) {
